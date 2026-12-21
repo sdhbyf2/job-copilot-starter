@@ -1,0 +1,2 @@
+Place your master CV PDF here (for example: cv/Your_Name_CV.pdf),
+then update "cv.masterFile" and "cv.uploadFilename" inside config/profile.json.

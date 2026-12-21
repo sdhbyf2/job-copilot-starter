@@ -1,0 +1,71 @@
+{
+  "name": "YOUR FULL NAME",
+  "headline": "Your Role Title (e.g. Financial Analyst, Product Designer, Operations Manager)",
+  "tagline": "One crisp sentence summarizing what you help teams accomplish.",
+  "location": "City, Country",
+  "availability": "Open to full-time roles",
+  "accentColor": "#1d4ed8",
+  "contact": {
+    "email": "you@example.com",
+    "linkedin": "https://www.linkedin.com/in/your-handle/",
+    "otherLink": "",
+    "cvPdfPath": "/Your_Name_CV.pdf"
+  },
+  "about": [
+    "Write a short paragraph about your background, domain focus, and what you enjoy solving.",
+    "Write a second short paragraph highlighting how you work with teams and deliver measurable outcomes."
+  ],
+  "caseStudies": [
+    {
+      "number": "01",
+      "title": "Project or Initiative Name",
+      "role": "Your Role",
+      "year": "2026",
+      "problem": "What problem or bottleneck needed solving?",
+      "approach": "What steps, tools, or process did you use?",
+      "outcome": "What concrete result or improvement was achieved?",
+      "tags": ["Skill 1", "Skill 2", "Tool 3"],
+      "link": ""
+    },
+    {
+      "number": "02",
+      "title": "Second Project or Initiative",
+      "role": "Your Role",
+      "year": "2025",
+      "problem": "Briefly describe the challenge.",
+      "approach": "Briefly describe your contribution.",
+      "outcome": "Briefly describe the impact.",
+      "tags": ["Skill 1", "Skill 2"],
+      "link": ""
+    }
+  ],
+  "experience": [
+    {
+      "period": "2024 – Present",
+      "role": "Current Job Title",
+      "company": "Company Name",
+      "location": "City, Country",
+      "highlights": [
+        "Action + method + measurable result bullet 1.",
+        "Action + method + measurable result bullet 2."
+      ]
+    }
+  ],
+  "capabilities": [
+    {
+      "group": "Core Expertise",
+      "items": ["Skill A", "Skill B", "Skill C"]
+    },
+    {
+      "group": "Tools & Methods",
+      "items": ["Tool 1", "Tool 2", "Tool 3"]
+    }
+  ],
+  "education": [
+    {
+      "degree": "Your Degree Title",
+      "institution": "University / Institution Name",
+      "year": "Year"
+    }
+  ]
+}

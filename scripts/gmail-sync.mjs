@@ -1,0 +1,405 @@
+import fs from "node:fs";
+import path from "node:path";
+import tls from "node:tls";
+import { fileURLToPath } from "node:url";
+import {
+  APPLIED_STATUSES,
+  STORAGE_DIR,
+  loadEnvLocal,
+  loadSentLog,
+  loadTracker,
+  saveTracker,
+  normalizeCompany,
+} from "./copilot-helpers.mjs";
+
+const __filename = fileURLToPath(import.meta.url);
+const OUTCOME_REPORT_FILE = path.join(STORAGE_DIR, "email_outcomes_report.json");
+
+function decodeMimeWords(str = "") {
+  return String(str).replace(/=\?([^?]+)\?([BQ])\?([^?]+)\?=/gi, (_, _cs, enc, data) => {
+    try {
+      if (enc.toUpperCase() === "B") return Buffer.from(data, "base64").toString("utf8");
+      const qp = data.replace(/_/g, " ").replace(/=([0-9A-F]{2})/gi, (__, h) => String.fromCharCode(parseInt(h, 16)));
+      return Buffer.from(qp, "latin1").toString("utf8");
+    } catch {
+      return data;
+    }
+  });
+}
+
+function decodeQuotedPrintable(str = "") {
+  return String(str)
+    .replace(/=\r?\n/g, "")
+    .replace(/=\s+/g, "")
+    .replace(/=([0-9A-F]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+}
+
+function stripHtmlLocal(html = "") {
+  return String(html)
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function extractBodyText(raw = "") {
+  const s = String(raw || "");
+  const parts = s.split(/--[A-Za-z0-9'()+_,\-./:=? ]{6,}/);
+  let chosen = s;
+  let isBase64 = false;
+  let isQp = false;
+  let isHtml = false;
+  if (parts.length > 1) {
+    const plain = parts.find((p) => /Content-Type:\s*text\/plain/i.test(p));
+    const html = parts.find((p) => /Content-Type:\s*text\/html/i.test(p));
+    const pick = plain || html;
+    if (pick) {
+      const sep = pick.indexOf("\r\n\r\n");
+      const head = sep >= 0 ? pick.slice(0, sep) : "";
+      chosen = sep >= 0 ? pick.slice(sep + 4) : pick;
+      isBase64 = /Content-Transfer-Encoding:\s*base64/i.test(head);
+      isQp = /Content-Transfer-Encoding:\s*quoted-printable/i.test(head);
+      isHtml = /Content-Type:\s*text\/html/i.test(head);
+    }
+  } else {
+    isQp = /=3D|=\r?\n|=20/i.test(s);
+    isHtml = /<(?:html|body|div|p|table|br)\b/i.test(s);
+  }
+  try {
+    if (isBase64) {
+      const cleanB64 = chosen.replace(/[^A-Za-z0-9+/=]/g, "");
+      if (cleanB64.length >= 16) chosen = Buffer.from(cleanB64, "base64").toString("utf8");
+    } else if (isQp || /=3D|=\r?\n/i.test(chosen)) {
+      chosen = decodeQuotedPrintable(chosen);
+    }
+  } catch {}
+  if (isHtml || /<(?:html|body|div|p|table|br)\b/i.test(chosen)) chosen = stripHtmlLocal(chosen);
+  return chosen.replace(/=\r?\n/g, "").replace(/\uFFFD/g, "'").replace(/\s+/g, " ").trim().slice(0, 3200);
+}
+
+function parseHeaders(raw = "") {
+  const unfolded = String(raw || "").replace(/\r?\n[ \t]+/g, " ");
+  const out = {};
+  for (const line of unfolded.split(/\r?\n/)) {
+    const idx = line.indexOf(":");
+    if (idx <= 0) continue;
+    const k = line.slice(0, idx).trim().toLowerCase();
+    const v = line.slice(idx + 1).trim();
+    if (!out[k]) out[k] = decodeMimeWords(v);
+  }
+  return out;
+}
+
+class SimpleImapClient {
+  constructor(host, port) {
+    this.host = host;
+    this.port = port;
+    this.socket = null;
+    this.tagNum = 0;
+    this.buf = Buffer.alloc(0);
+    this.pending = null;
+    this.greetingResolve = null;
+  }
+  connect() {
+    return new Promise((resolve, reject) => {
+      this.socket = tls.connect(this.port, this.host, { servername: this.host });
+      this.socket.setTimeout(45000);
+      this.greetingResolve = resolve;
+      this.socket.on("timeout", () => reject(new Error("IMAP timeout")));
+      this.socket.on("error", (err) => {
+        if (this.pending) {
+          const p = this.pending;
+          this.pending = null;
+          p.reject(err);
+        } else reject(err);
+      });
+      this.socket.on("data", (chunk) => this._onData(chunk));
+    });
+  }
+  _onData(chunk) {
+    this.buf = Buffer.concat([this.buf, chunk]);
+    if (this.greetingResolve) {
+      const idx = this.buf.indexOf("\r\n");
+      if (idx !== -1) {
+        const line = this.buf.slice(0, idx).toString("utf8");
+        this.buf = this.buf.slice(idx + 2);
+        const r = this.greetingResolve;
+        this.greetingResolve = null;
+        r(line);
+      }
+      return;
+    }
+    if (!this.pending) return;
+    const text = this.buf.toString("latin1");
+    const re = new RegExp(`(?:^|\\r\\n)${this.pending.tag} (OK|NO|BAD)[^\\r\\n]*\\r\\n`, "m");
+    const m = text.match(re);
+    if (m) {
+      const p = this.pending;
+      const out = this.buf.toString("utf8");
+      this.pending = null;
+      this.buf = Buffer.alloc(0);
+      if (m[1] === "OK") p.resolve(out);
+      else p.reject(new Error(`IMAP ${p.tag} ${m[1]}: ${m[0].trim()}`));
+    }
+  }
+  cmd(command, { timeoutMs = 45000 } = {}) {
+    return new Promise((resolve, reject) => {
+      this.tagNum += 1;
+      const tag = `A${String(this.tagNum).padStart(4, "0")}`;
+      const timer = setTimeout(() => {
+        if (this.pending?.tag === tag) {
+          this.pending = null;
+          reject(new Error(`IMAP command timeout: ${command.split(" ")[0]}`));
+        }
+      }, timeoutMs);
+      this.buf = Buffer.alloc(0);
+      this.pending = {
+        tag,
+        resolve: (val) => { clearTimeout(timer); resolve(val); },
+        reject: (err) => { clearTimeout(timer); reject(err); },
+      };
+      this.socket.write(`${tag} ${command}\r\n`);
+    });
+  }
+  close() {
+    try { this.socket?.write("A9999 LOGOUT\r\n"); } catch {}
+    try { this.socket?.end(); } catch {}
+  }
+}
+
+function parseImapBlocks(raw = "") {
+  const results = [];
+  let pos = 0;
+  while (true) {
+    const start = raw.indexOf("* ", pos);
+    if (start === -1) break;
+    const fetchLineEnd = raw.indexOf("\r\n", start);
+    if (fetchLineEnd === -1) break;
+    const line = raw.slice(start, fetchLineEnd);
+    const fm = line.match(/^\* \d+ FETCH \((.*)\{(\d+)\}$/);
+    const uidM = line.match(/UID (\d+)/);
+    if (!fm) { pos = fetchLineEnd + 2; continue; }
+    const litStart = fetchLineEnd + 2;
+    let nextStar = raw.indexOf("\r\n* ", litStart);
+    let nextTag = raw.indexOf("\r\nA", litStart);
+    let end = raw.length;
+    if (nextStar !== -1 && nextStar < end) end = nextStar;
+    if (nextTag !== -1 && nextTag < end) end = nextTag;
+    const payload = raw.slice(litStart, end).replace(/\)\s*$/, "");
+    results.push({ uid: uidM ? Number(uidM[1]) : 0, payload });
+    pos = end + 2;
+  }
+  return results;
+}
+
+const GENERIC_DOMAINS = new Set([
+  "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com",
+  "linkedin.com", "indeed.com", "reed.co.uk", "totaljobs.com", "cv-library.co.uk",
+  "greenhouse.io", "ashbyhq.com", "lever.co", "workable.com", "myworkday.com",
+  "smartrecruiters.com", "bamboohr.com", "teamtailor.com", "pinpointhq.com", "dover.com",
+  "greenhouse-mail.io", "icims.com", "jobvite.com", "recruitee.com",
+]);
+
+function extractDomain(addr = "") {
+  const m = String(addr).match(/@([a-z0-9.-]+\.[a-z]{2,})/i);
+  if (!m) return "";
+  const full = m[1].toLowerCase();
+  const parts = full.split(".");
+  if (parts.length >= 3 && ["co", "org", "ac", "gov"].includes(parts[parts.length - 2])) return parts.slice(-3).join(".");
+  return parts.slice(-2).join(".");
+}
+
+function escapeRe(s = "") {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function hasWholePhrase(text = "", phrase = "") {
+  const clean = String(phrase || "").trim();
+  if (clean.length < 3) return false;
+  return new RegExp(`(?<![a-z0-9])${escapeRe(clean)}(?![a-z0-9])`, "i").test(text);
+}
+
+export function classifyEmailOutcome(subject = "", body = "", from = "") {
+  const text = `${subject}\n${body}`;
+  const subj = String(subject || "");
+  if (/job alert|jobs you might|recommended jobs|new jobs matching|newsletter|receipt for|invoice from|security alert|verification code|one-time password|sign-in attempt|password reset/i.test(subj)) {
+    return { kind: "ignore", reason: "" };
+  }
+  if (/mailer-daemon|postmaster|delivery status notification|undeliverable|address not found/i.test(`${from} ${subj}`)) {
+    return { kind: "Bounce", reason: `Email bounced / undeliverable (${subj.slice(0, 120)})` };
+  }
+  const pickSentence = (re) => {
+    for (const s of String(body || "").split(/(?<=[.!?])\s+|\s*\|\s*/)) {
+      const clean = s.replace(/\s+/g, " ").trim();
+      if (re.test(clean) && clean.length >= 18 && clean.length <= 240) return clean;
+    }
+    return "";
+  };
+  if (/\b(?:pleased to offer|formal offer|job offer|offer of employment|offer letter|excited to extend an offer)\b/i.test(text) && !/\bunfortunately\b/i.test(text)) {
+    return { kind: "Offer", reason: pickSentence(/offer/i) || subj.slice(0, 140) };
+  }
+  if (
+    /\b(?:thank(?:s| you) for applying|application (?:has been |was )?(?:received|submitted)|we have received your application|application confirmation|we've received your application|successfully applied)\b/i.test(text) &&
+    !/\bregret to inform|not be moving forward|will not be progressing|decided not to proceed|decided not to move forward|decided not to take your application|not shortlisted|unable to shortlist|position has been filled|role has been filled|pursuing other candidates|other candidates who are a closer match|unsuccessful|not interested|unable to sponsor|not able to sponsor|unfortunately\b/i.test(text)
+  ) {
+    return { kind: "Confirmation", reason: "Application received — awaiting recruiter response" };
+  }
+  const isRej =
+    /\bunfortunately\b|\bregret to inform\b|\bnot be moving forward\b|\bwill not be progressing\b|\bnot progressing\b|\bdecided not to proceed\b|\bdecided not to move forward\b|\bdecided not to take your application\b|\bunsuccessful\b|\bnot selected\b|\bother candidates\b|\bmore closely match\b|\bcloser match\b|\bposition has been filled\b|\brole has been filled\b|\bpursuing other candidates\b|\bwon't be moving forward\b|\bno longer moving forward\b|\bunable to offer you\b|\bnot taking your application further\b|\bwe are unable to progress\b|\bcannot proceed\b|\bnot a match at this time\b|\bunable to provide sponsorship\b|\bnot able to sponsor\b|\bnot shortlisted\b|\bunable to shortlist\b/i.test(text);
+  if (isRej && !/\bunable to (?:personally )?(?:speak|reply|respond|reach out) (?:with|to) every\b|\bif you (?:have|do) not hear(?:d)? back\b/i.test(text)) {
+    const postInterview =
+      /\bafter (?:our |your |the )?(?:interview|call|chat|conversation|speaking with|meeting)\b|\bfollowing (?:our |your |the )?(?:interview|call|chat|conversation|technical|final)\b|\bthank(?:s| you) for (?:taking the time to )?(?:speaking|meeting|interviewing|chatting)\b|\binterview feedback\b/i.test(text);
+    const reason = pickSentence(/unfortunately|regret|not moving forward|not progressing|other candidates|sponsorship|more closely|filled|feedback|unsuccessful|shortlist|unable to/i) || subj.slice(0, 140);
+    return { kind: postInterview ? "Interview Lost" : "Not Selected", reason: reason.slice(0, 220) };
+  }
+  if (/\b(?:interview invitation|invite you to (?:an |a )?(?:interview|call|chat)|schedule (?:your |an |a )?(?:interview|call|chat|meeting)|interview (?:is |has been )?(?:scheduled|confirmed)|screening call|intro(?:ductory)? call|technical interview|hiring manager (?:call|interview)|calendly\.com|google meet|zoom\.us\/j\/|teams\.microsoft\.com|like to arrange a call)\b/i.test(text) && !/\bthank(?:s| you) for applying\b/i.test(subj)) {
+    return { kind: "Interview", reason: pickSentence(/interview|schedule|call|meeting|invite|calendly|zoom|teams/i) || subj.slice(0, 140) };
+  }
+  if (/\b(?:hackerrank|codility|codesignal|take[-\s]?home|technical assessment|coding challenge|online assessment|skills assessment|complete an assessment|ai interview)\b/i.test(text) && !/\bthank(?:s| you) for applying\b/i.test(subj)) {
+    return { kind: "Assessment", reason: pickSentence(/assessment|challenge|take[-\s]?home|test|interview/i) || subj.slice(0, 140) };
+  }
+  return { kind: "ignore", reason: "" };
+}
+
+function matchEmailToJobs(msg, appliedJobs, sentByJobId, isBounce = false) {
+  const fromLower = msg.from.toLowerCase();
+  const fromDomain = extractDomain(fromLower);
+  const subjLower = msg.subject.toLowerCase();
+  const bodyLower = msg.body.toLowerCase();
+  const hay = `${fromLower} ${subjLower} ${bodyLower}`;
+  let best = null;
+  let bestScore = 0;
+
+  for (const job of appliedJobs) {
+    const sent = sentByJobId.get(job.id);
+    const sentTo = String(sent?.to || "").toLowerCase();
+    const sentEmailAddr = sentTo.includes("@") ? sentTo.trim() : "";
+    const sentToDomain = extractDomain(sentTo);
+
+    if (isBounce) {
+      if (sentEmailAddr && hay.includes(sentEmailAddr)) {
+        if (120 > bestScore) { bestScore = 120; best = job; }
+      }
+      continue;
+    }
+    let score = 0;
+    let anchor = false;
+    if (sentEmailAddr && hay.includes(sentEmailAddr)) { score += 100; anchor = true; }
+    if (fromDomain && sentToDomain && !GENERIC_DOMAINS.has(fromDomain) && fromDomain === sentToDomain) { score += 65; anchor = true; }
+    const comp = String(job.company || "").trim();
+    if (comp.length >= 4 && (hasWholePhrase(subjLower, comp) || hasWholePhrase(fromLower, comp))) { score += 55; anchor = true; }
+    else if (normalizeCompany(comp).length >= 4 && fromDomain && fromDomain.includes(normalizeCompany(comp))) { score += 45; anchor = true; }
+    if (anchor && score > bestScore) { bestScore = score; best = job; }
+  }
+  return bestScore >= 45 ? { job: best, score: bestScore } : null;
+}
+
+export async function syncEmailOutcomes({ dryRun = false, sinceDate = "1-Oct-2026" } = {}) {
+  loadEnvLocal();
+  const user = process.env.GMAIL_USER;
+  const pass = process.env.GMAIL_APP_PASSWORD;
+  if (!user || !pass) return { ok: false, error: "Set GMAIL_USER and GMAIL_APP_PASSWORD in .env.local first." };
+
+  const jobs = loadTracker();
+  const sentLog = loadSentLog();
+  const sentByJobId = new Map();
+  for (const e of sentLog) {
+    if (e.jobId && (!sentByJobId.has(e.jobId) || new Date(e.sentAt) > new Date(sentByJobId.get(e.jobId).sentAt))) {
+      sentByJobId.set(e.jobId, e);
+    }
+  }
+  const appliedJobs = jobs.filter((j) => APPLIED_STATUSES.includes(j.status) || Boolean(j.appliedAt) || sentByJobId.has(j.id));
+
+  const client = new SimpleImapClient("imap.gmail.com", 993);
+  try {
+    await client.connect();
+    await client.cmd(`LOGIN "${user.replace(/"/g, '\\"')}" "${pass.replace(/"/g, '\\"')}"`);
+    await client.cmd('SELECT "[Gmail]/All Mail"').catch(() => client.cmd('SELECT "INBOX"'));
+    const searchRes = await client.cmd(`UID SEARCH SINCE ${sinceDate}`, { timeoutMs: 30000 });
+    const uidLine = searchRes.split(/\r?\n/).find((l) => l.startsWith("* SEARCH")) || "";
+    const allUids = uidLine.replace("* SEARCH", "").trim().split(/\s+/).filter((x) => /^\d+$/.test(x));
+
+    const headers = [];
+    for (let i = 0; i < allUids.length; i += 60) {
+      const batch = allUids.slice(i, i + 60).join(",");
+      try {
+        const res = await client.cmd(`UID FETCH ${batch} (UID BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE)])`);
+        for (const blk of parseImapBlocks(res)) {
+          const hdr = parseHeaders(blk.payload);
+          if (!hdr.from && !hdr.subject) continue;
+          if (hdr.from && hdr.from.toLowerCase().includes(user.toLowerCase())) continue;
+          headers.push({ uid: blk.uid, ...hdr });
+        }
+      } catch {}
+    }
+    const candidates = headers.filter((h) => /application|applied|interview|assessment|offer|candidate|recruiting|talent|hiring|careers|unfortunately|update|status|thank you|thanks for|greenhouse|ashby|lever|workday|pinpoint|dover|undeliverable|delivery status|mailer-daemon|postmaster/i.test(`${h.from} ${h.subject}`));
+    const bodyMap = new Map();
+    for (let i = 0; i < candidates.length; i += 25) {
+      const batch = candidates.slice(i, i + 25).map((x) => x.uid).join(",");
+      try {
+        const res = await client.cmd(`UID FETCH ${batch} (UID BODY.PEEK[TEXT]<0.4500>)`);
+        for (const blk of parseImapBlocks(res)) bodyMap.set(blk.uid, extractBodyText(blk.payload));
+      } catch {}
+    }
+
+    const RANK = { Confirmation: 1, "Awaiting Response": 1, Assessment: 3, Interview: 4, "Not Selected": 5, Bounce: 5, "Interview Lost": 6, Offer: 7 };
+    const bestByJobId = new Map();
+    const msgs = candidates.map((h) => ({
+      from: h.from || "",
+      subject: h.subject || "",
+      dateIso: (() => { const d = new Date(h.date || ""); return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString(); })(),
+      body: bodyMap.get(h.uid) || "",
+    })).sort((a, b) => new Date(a.dateIso) - new Date(b.dateIso));
+
+    for (const msg of msgs) {
+      const cls = classifyEmailOutcome(msg.subject, msg.body, msg.from);
+      if (cls.kind === "ignore") continue;
+      const match = matchEmailToJobs(msg, appliedJobs, sentByJobId, cls.kind === "Bounce");
+      if (!match) continue;
+      const finalKind = cls.kind === "Bounce" ? "Email Bounced" : cls.kind;
+      const prev = bestByJobId.get(match.job.id);
+      if (!prev || (RANK[finalKind] || 0) > (RANK[prev.kind] || 0) || ((RANK[finalKind] || 0) === (RANK[prev.kind] || 0) && new Date(msg.dateIso) >= new Date(prev.dateIso))) {
+        bestByJobId.set(match.job.id, { kind: finalKind, reason: cls.reason, from: msg.from, subject: msg.subject, dateIso: msg.dateIso, snippet: msg.body.slice(0, 280) });
+      }
+    }
+
+    const summaryCounts = { "Awaiting Response": 0, Interview: 0, Assessment: 0, Offer: 0, "Interview Lost": 0, "Not Selected": 0, "Email Bounced": 0 };
+    for (const j of jobs) {
+      if (!(APPLIED_STATUSES.includes(j.status) || Boolean(j.appliedAt) || sentByJobId.has(j.id))) continue;
+      const ev = bestByJobId.get(j.id);
+      if (ev && ev.kind !== "Confirmation") {
+        j.status = ev.kind;
+        j.outcomeReason = ev.reason;
+        j.outcomeEmailFrom = ev.from;
+        j.outcomeEmailSubject = ev.subject;
+        j.outcomeEmailDate = ev.dateIso;
+        j.outcomeEmailSnippet = ev.snippet;
+      } else if (j.status === "Applied" || j.status === "Awaiting Response") {
+        j.status = "Awaiting Response";
+        if (ev) { j.outcomeReason = ev.reason; j.outcomeEmailFrom = ev.from; j.outcomeEmailSubject = ev.subject; j.outcomeEmailDate = ev.dateIso; }
+        else if (!j.outcomeReason) j.outcomeReason = "No email update yet — awaiting response";
+      }
+      summaryCounts[j.status] = (summaryCounts[j.status] || 0) + 1;
+    }
+
+    const report = { ok: true, syncedAt: new Date().toISOString(), totalScanned: allUids.length, uniqueJobsMatched: bestByJobId.size, summaryCounts };
+    if (!dryRun) saveTracker(jobs);
+    fs.writeFileSync(OUTCOME_REPORT_FILE, JSON.stringify(report, null, 2), "utf8");
+    return report;
+  } finally {
+    client.close();
+  }
+}
+
+if (process.argv[1] === __filename) {
+  syncEmailOutcomes({ dryRun: process.argv.includes("--dry-run") })
+    .then((r) => console.log(JSON.stringify(r, null, 2)))
+    .catch((err) => { console.error(err.message); process.exit(1); });
+}

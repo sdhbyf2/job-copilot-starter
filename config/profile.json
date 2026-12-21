@@ -1,0 +1,57 @@
+{
+  "fullName": "YOUR FULL NAME",
+  "firstName": "YOUR_FIRST_NAME",
+  "lastName": "YOUR_LAST_NAME",
+  "email": "you@example.com",
+  "phone": "+44 7000 000000",
+  "location": "Your City, Country",
+  "addressLine1": "",
+  "city": "",
+  "postcode": "",
+  "country": "United Kingdom",
+  "links": {
+    "linkedin": "https://www.linkedin.com/in/your-handle/",
+    "portfolio": "",
+    "github": "",
+    "other": ""
+  },
+  "cv": {
+    "masterFile": "cv/YOUR_CV.pdf",
+    "uploadFilename": "Your_Name_CV.pdf"
+  },
+  "preferences": {
+    "targetRoles": [
+      "Add your target job title 1",
+      "Add your target job title 2"
+    ],
+    "searchKeywords": [
+      "Replace with your field keywords"
+    ],
+    "searchLocation": "United Kingdom",
+    "excludeKeywords": [
+      "Intern",
+      "Unpaid"
+    ],
+    "salaryExpectation": "",
+    "noticePeriod": "1 month",
+    "openToHybridOrOnsite": true,
+    "openToRemote": true,
+    "requiresVisaSponsorship": false,
+    "workAuthorizationNote": "Update this with your real work authorization / visa status.",
+    "yearsExperience": {
+      "overall": ""
+    },
+    "education": {
+      "university": "",
+      "degree": "",
+      "graduationYear": ""
+    }
+  },
+  "answers": {
+    "summary": "Write a 2-4 sentence first-person summary of your background, strengths, and the type of role you are looking for.",
+    "motivation": "Write a short, natural template explaining why you are excited to apply for roles in your field.",
+    "recentProjectOrAchievement": "Describe one concrete project, result, or problem you solved in your own words.",
+    "stakeholderExample": "Describe a time you worked with clients, managers, customers, or non-technical colleagues.",
+    "additionalNotes": ""
+  }
+}

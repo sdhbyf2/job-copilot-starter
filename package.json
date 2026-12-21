@@ -1,0 +1,20 @@
+{
+  "name": "job-copilot-starter",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Portable, role-agnostic local Job Application Copilot with responsive Applied Roles tracker, Gmail IMAP outcome sync, Gmail SMTP email apply, and Playwright browser autofill.",
+  "scripts": {
+    "start": "node scripts/server.mjs",
+    "serve": "node scripts/server.mjs",
+    "sync-emails": "node scripts/gmail-sync.mjs",
+    "sync-emails:dry": "node scripts/gmail-sync.mjs --dry-run",
+    "discover": "node scripts/discover.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.55.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

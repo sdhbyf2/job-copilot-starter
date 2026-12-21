@@ -1,0 +1,137 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+export const ROOT_DIR = path.resolve(__dirname, "..");
+export const STORAGE_DIR = path.join(ROOT_DIR, "local_storage_records");
+export const TAILORED_DIR = path.join(STORAGE_DIR, "tailored_cvs");
+export const BROWSER_PROFILE_DIR = path.join(STORAGE_DIR, "browser_profile");
+export const TRACKER_FILE = path.join(STORAGE_DIR, "job_applications.json");
+export const SENT_LOG_FILE = path.join(STORAGE_DIR, "sent_log.json");
+export const SEND_STATE_FILE = path.join(STORAGE_DIR, "send_state.json");
+export const PROFILE_FILE = path.join(ROOT_DIR, "config", "profile.json");
+export const ENV_LOCAL_PATH = path.join(ROOT_DIR, ".env.local");
+
+export const APPLIED_STATUSES = [
+  "Applied",
+  "Awaiting Response",
+  "Assessment",
+  "Interview",
+  "Interview Lost",
+  "Not Selected",
+  "Email Bounced",
+  "Offer",
+];
+
+export function ensureDirs() {
+  for (const dir of [STORAGE_DIR, TAILORED_DIR, path.join(ROOT_DIR, "cv"), path.join(ROOT_DIR, "config")]) {
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  }
+}
+
+export function loadEnvLocal() {
+  if (!fs.existsSync(ENV_LOCAL_PATH)) return;
+  for (const line of fs.readFileSync(ENV_LOCAL_PATH, "utf8").split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m) process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, "");
+  }
+}
+
+export function loadProfile() {
+  ensureDirs();
+  if (!fs.existsSync(PROFILE_FILE)) return {};
+  try {
+    return JSON.parse(fs.readFileSync(PROFILE_FILE, "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+export function saveProfile(profile) {
+  ensureDirs();
+  fs.writeFileSync(PROFILE_FILE, JSON.stringify(profile, null, 2), "utf8");
+}
+
+export function loadTracker() {
+  ensureDirs();
+  if (!fs.existsSync(TRACKER_FILE)) return [];
+  try {
+    const data = JSON.parse(fs.readFileSync(TRACKER_FILE, "utf8"));
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveTracker(jobs) {
+  ensureDirs();
+  fs.writeFileSync(TRACKER_FILE, JSON.stringify(jobs, null, 2), "utf8");
+}
+
+export function loadSentLog() {
+  ensureDirs();
+  if (!fs.existsSync(SENT_LOG_FILE)) return [];
+  try {
+    const data = JSON.parse(fs.readFileSync(SENT_LOG_FILE, "utf8"));
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+export function appendSentLog(entry) {
+  const list = loadSentLog();
+  list.unshift({
+    id: `sent-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    sentAt: new Date().toISOString(),
+    ...entry,
+  });
+  fs.writeFileSync(SENT_LOG_FILE, JSON.stringify(list, null, 2), "utf8");
+}
+
+export function normalizeCompany(name = "") {
+  return String(name || "")
+    .toLowerCase()
+    .replace(/\b(?:limited|ltd|plc|inc|llc|uk|group|corp|holdings|services)\b/g, "")
+    .replace(/[^a-z0-9]+/g, "")
+    .trim();
+}
+
+export function stripHtml(html = "") {
+  return String(html || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function getMasterCvPath(profile = loadProfile()) {
+  const rel = profile?.cv?.masterFile || "";
+  if (!rel) return "";
+  const full = path.isAbsolute(rel) ? rel : path.join(ROOT_DIR, rel);
+  return fs.existsSync(full) ? full : "";
+}
+
+export function pickAnswerForQuestion(question = "", job = {}, profile = loadProfile()) {
+  const q = String(question || "").toLowerCase();
+  const ans = profile?.answers || {};
+  const company = job?.company || "your team";
+  const title = job?.title || "this role";
+  if (/stakeholder|client|customer|manager|colleague|cross[-\s]?functional|communication/i.test(q) && ans.stakeholderExample) {
+    return ans.stakeholderExample;
+  }
+  if (/project|achievement|proud|challenge|example|built|delivered|recent\s+work|hard\s*problem/i.test(q) && ans.recentProjectOrAchievement) {
+    return ans.recentProjectOrAchievement;
+  }
+  if (/motivat|why.*(?:interested|apply|join|excited|want.*work|role)|1.?2\s+sentences/i.test(q) && ans.motivation) {
+    return String(ans.motivation).replace(/\{company\}/gi, company).replace(/\{role\}/gi, title);
+  }
+  return ans.summary || ans.motivation || ans.recentProjectOrAchievement || "";
+}
