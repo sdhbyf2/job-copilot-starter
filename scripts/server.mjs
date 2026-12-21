@@ -184,7 +184,7 @@ function renderApplied() {
     load();
   };
   el.querySelector('#btn-csv').onclick = () => {
-    const csv = ['Company,Role,Status,Reason,Portal,URL'].concat(applied.map(j => [j.company,j.title,norm(j),j.outcomeReason||'',j.portal||'',j.applyUrl||''].map(v => '"'+String(v||'').replace(/"/g,'""')+'"').join(','))).join('\n');
+    const csv = ['Company,Role,Status,Reason,Portal,URL'].concat(applied.map(j => [j.company,j.title,norm(j),j.outcomeReason||'',j.portal||'',j.applyUrl||''].map(v => '"'+String(v||'').replace(/"/g,'""')+'"').join(','))).join('\\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); a.download = 'applied_roles.csv'; a.click();
   };
 }
@@ -288,6 +288,11 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify(data));
   };
 
+  if (req.method === "GET" && url.pathname === "/favicon.ico") {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
   if (req.method === "GET" && url.pathname === "/") {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     res.end(renderAppHtml());
