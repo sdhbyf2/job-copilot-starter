@@ -165,6 +165,11 @@ Want a matching personal portfolio site with a **completely different light-firs
 - [`PORTFOLIO_BUILD_GUIDE.md`](./PORTFOLIO_BUILD_GUIDE.md) — step-by-step instructions + ready-to-paste AI prompt
 - [`config/portfolio.template.json`](./config/portfolio.template.json) — blank JSON schema for any profession
 
+## Let an AI Agent Customize This Repo for You
+Want an AI coding agent (**Antigravity**, **Cursor**, **Claude Code**, **Codex**, **Windsurf**, or **VS Code Copilot**) to adapt this repo to your field, add job boards, or extend Playwright autofill?
+- [`AGENTS.md`](./AGENTS.md) — repo map, safety/privacy rules, and edit guide (auto-loaded by most agents)
+- [`AGENT_SETUP_GUIDE.md`](./AGENT_SETUP_GUIDE.md) — ready-to-paste prompts for initial setup, new job boards, ATS support, Gmail/IMAP tweaks, and building your portfolio
+
 ---
 
 ## Privacy & Safety
