@@ -36,55 +36,103 @@ No SaaS subscription. No cloud database. No AI API keys required. **Everything s
 
 ---
 
-## Features
+## Prerequisites
 
-- **Responsive Applied Roles & Outcome Tracker** — Paired columns (`Company · Role`, `Applied · Channel`, `Match`, `Status · Reason`, `Actions`) on desktop that collapse cleanly into cards on mobile. Includes clickable KPI cards, status filter pills, inline status dropdown, expandable email evidence drawer, editable reason/feedback notes, and CSV export.
-- **Zero-Dependency Gmail IMAP Outcome Sync** (`npm run sync-emails` or **Sync Gmail Outcomes**) — Scans `[Gmail]/All Mail` via Node TLS sockets and classifies replies into:
-  - `Awaiting Response`
-  - `Interview`
-  - `Assessment`
-  - `Offer`
-  - `Interview Lost`
-  - `Not Selected`
-  - `Email Bounced` *(so you know when to re-apply on the portal!)*
-- **Role-Agnostic Job Discovery** (`npm run discover`) — Pulls fresh LinkedIn guest job listings matching your own `searchKeywords`, `searchLocation`, and `excludeKeywords` in `config/profile.json`.
-- **Ethical Playwright Browser Auto-Fill** — Opens job pages in a persistent local Chrome profile (`local_storage_records/browser_profile/`), uploads your CV PDF, fills your factual profile and written answers, and **always pauses cleanly** at CAPTCHAs, login walls, or unanswered custom questions.
-- **Original Portfolio Build Guide (No Chatbot)** — Includes [`PORTFOLIO_BUILD_GUIDE.md`](./PORTFOLIO_BUILD_GUIDE.md) and [`config/portfolio.template.json`](./config/portfolio.template.json) to build a fast, light-editorial personal portfolio site without any chatbot.
+- **Node.js 20+** — download the LTS installer from https://nodejs.org/
+  Verify in your terminal:
+  ```bash
+  node -v
+  ```
+- **Google Chrome** (recommended) — or install Chromium with `npx playwright install chromium` after Step 2.
+- *(Optional)* A **Gmail account** with 2-Step Verification enabled if you want automatic outcome syncing.
 
 ---
 
-## Quick Start (5 Minutes)
+## Step-by-Step Setup (Local Server or IDE)
 
-### 1. Clone & Install
-Requires **Node.js 20+**.
-```bash
-git clone https://github.com/sdhbyf2/job-copilot-starter.git
-cd job-copilot-starter
-npm install
-```
-*(Uses your existing Google Chrome by default. If Chrome is not installed, run `npx playwright install chromium`.)*
+### Step 1: Download or Clone
+- **Option A — Download ZIP (no Git needed):**
+  Click the green **Code** button on GitHub → **Download ZIP** → extract the zip to a folder (e.g., `Documents/job-copilot-starter`).
+- **Option B — Clone with Git:**
+  ```bash
+  git clone https://github.com/sdhbyf2/job-copilot-starter.git
+  cd job-copilot-starter
+  ```
 
-### 2. Add Your CV & Profile
-1. Place your master CV PDF in `cv/` (e.g., `cv/Alex_Rivera_CV.pdf`).
-2. Edit [`config/profile.json`](./config/profile.json) with your name, email, phone, location, LinkedIn/portfolio URLs, `cv.masterFile`, `searchKeywords`, `excludeKeywords`, and your own first-person `answers`.
+### Step 2: Open in Your IDE & Install Dependencies
+- Open the extracted folder in **VS Code**, **Cursor**, **Windsurf**, **WebStorm**, or any IDE (`File → Open Folder…`).
+- Open the IDE's **Integrated Terminal** (`Terminal → New Terminal` or `` Ctrl+` `` / `` Cmd+` ``).
+- Install packages:
+  ```bash
+  npm install
+  ```
+- *(Only needed if Google Chrome is NOT installed on your computer:)*
+  ```bash
+  npx playwright install chromium
+  ```
 
-### 3. (Optional) Connect Gmail for Outcome Sync
-Copy `.env.example` to `.env.local` and fill in your credentials:
-```bash
-cp .env.example .env.local
-```
-```env
-JOB_COPILOT_PORT=4456
-GMAIL_USER=your.email@gmail.com
-GMAIL_APP_PASSWORD=xxxx xxxx xxxx xxxx
-```
-> Use a **Google App Password** (Google Account → Security → 2-Step Verification → App passwords), never your main password.
+### Step 3: Add Your Master CV & Edit Your Profile
+1. Put your CV PDF inside the `cv/` folder (for example: `cv/Alex_Rivera_CV.pdf`).
+2. Open [`config/profile.json`](./config/profile.json) in your IDE and replace the placeholders with your own details:
+   - `fullName`, `firstName`, `lastName`, `email`, `phone`, `location`, `city`, `postcode`, `country`
+   - `links.linkedin`, `links.portfolio`, `links.github`
+   - `cv.masterFile`: `"cv/Alex_Rivera_CV.pdf"` and `cv.uploadFilename`: `"Alex_Rivera_CV.pdf"`
+   - `preferences.searchKeywords`: e.g. `["Operations Manager", "Project Coordinator"]` *(any field/role)*
+   - `preferences.searchLocation`: e.g. `"United Kingdom"`, `"United States"`, `"Remote"`
+   - `preferences.excludeKeywords`: words to skip, e.g. `["Intern", "Unpaid"]`
+   - `answers`: your own first-person `summary`, `motivation`, `recentProjectOrAchievement`, and `stakeholderExample` (used to pre-fill open-ended text boxes)
 
-### 4. Start the Dashboard
+*(You can also edit most of these later inside the dashboard's **My Profile** tab.)*
+
+### Step 4: (Optional) Connect Your Gmail Account
+Connecting Gmail lets the dashboard scan your inbox for **interviews, assessments, offers, rejections, and bounced emails** automatically.
+
+1. Copy `.env.example` to `.env.local`:
+   - **Windows PowerShell:** `Copy-Item .env.example .env.local`
+   - **macOS / Linux / Git Bash:** `cp .env.example .env.local`
+2. Turn on **2-Step Verification** in your Google Account: https://myaccount.google.com/security
+3. Create a **Google App Password**:
+   - Search **App passwords** in Google Account settings (or visit https://myaccount.google.com/apppasswords)
+   - Name it `Job Copilot` → click **Create**
+   - Copy the **16-character password** (remove spaces so it looks like `abcdabcdabcdabcd`)
+4. Open `.env.local` in your IDE and fill in:
+   ```env
+   JOB_COPILOT_PORT=4456
+   GMAIL_USER=your.email@gmail.com
+   GMAIL_APP_PASSWORD=abcdabcdabcdabcd
+   ```
+   > **Important:** Use a **Google App Password**, never your normal Gmail password. Never share `.env.local` or upload it to GitHub (it is already in `.gitignore`).
+5. Test the connection safely with a dry run (does **not** modify your tracker):
+   ```bash
+   npm run sync-emails:dry
+   ```
+
+*(Using Outlook, Yahoo, or another IMAP provider? Update the host `imap.gmail.com` and port `993` in [`scripts/gmail-sync.mjs`](./scripts/gmail-sync.mjs) to your provider's IMAP server and use an app password.)*
+
+### Step 5: Start the Local Server
+In your IDE terminal, run:
 ```bash
 npm start
 ```
-Open **http://127.0.0.1:4456** in your browser.
+You should see:
+```text
+Job Copilot Starter running at http://127.0.0.1:4456
+```
+Open **http://127.0.0.1:4456** in your browser. Leave the terminal running while you use the dashboard; press `Ctrl+C` in the terminal to stop the server.
+
+---
+
+## How to Use the Dashboard
+
+| Tab | What You Do There |
+| --- | --- |
+| **Applied Roles** | Click KPI cards or filter pills (`Awaiting Response`, `Interview`, `Assessment`, `Offer`, `Interview Lost`, `Not Selected`, `Email Bounced`), change any status inline, click **More ▾** to view email evidence & save interview/rejection reasons, click **Sync Gmail Outcomes**, or **Export CSV**. |
+| **Ready Queue** | Click **Run Discovery** to pull fresh LinkedIn listings matching `config/profile.json`, then click **Auto-Fill in Chrome** (opens Playwright Chrome, uploads your CV, fills your profile & answers, pauses at CAPTCHAs/logins) or **Mark Applied**. |
+| **Add Job** | Manually add any job from any website or profession (Company, Role, Location, Portal, URL). |
+| **My Profile** | Update your name, contact info, search keywords, excluded keywords, and written answers right in the browser (saves to `config/profile.json`). |
+
+### First-Time Login for LinkedIn / Job Portals
+The first time you click **Auto-Fill in Chrome**, Playwright opens a dedicated local Chrome window whose session cookies are stored inside `local_storage_records/browser_profile/`. Sign in once to LinkedIn (or any job portal) inside that window — future runs stay signed in automatically.
 
 ---
 
@@ -96,6 +144,26 @@ Open **http://127.0.0.1:4456** in your browser.
 | `npm run discover` | Pull fresh LinkedIn listings matching `config/profile.json` |
 | `npm run sync-emails` | Scan Gmail IMAP and update application outcome statuses |
 | `npm run sync-emails:dry` | Preview Gmail matches without modifying your tracker |
+
+---
+
+## Troubleshooting
+
+| Issue | Fix |
+| --- | --- |
+| `EADDRINUSE: address already in use 127.0.0.1:4456` | Either the server is already running, or another app uses `4456`. Change `JOB_COPILOT_PORT=4457` in `.env.local` and restart `npm start`. |
+| `IMAP ... NO` / login error when syncing Gmail | Make sure 2-Step Verification is ON, you generated a **16-character App Password** (not your regular password), and pasted it with **no spaces**. |
+| `Master CV not found` | Confirm your PDF is inside `cv/` and matches `cv.masterFile` in `config/profile.json` exactly. |
+| `Could not launch Chrome/Chromium via Playwright` | Install Google Chrome or run `npx playwright install chromium` in the terminal. |
+| `Run Discovery` returns 0 jobs | Check that `searchKeywords` in `config/profile.json` does not still say `"Replace with your field keywords"` and broaden `searchLocation` / `excludeKeywords`. |
+| Form pauses at CAPTCHA or sign-in | By design — complete the CAPTCHA or sign in manually inside the open Chrome tab, click Submit, then update the status in the dashboard. |
+
+---
+
+## Build Your Own Portfolio Website (No Chatbot)
+Want a matching personal portfolio site with a **completely different light-first editorial design** (zero chatbot, zero backend, free hosting on Vercel/Netlify/GitHub Pages)? See:
+- [`PORTFOLIO_BUILD_GUIDE.md`](./PORTFOLIO_BUILD_GUIDE.md) — step-by-step instructions + ready-to-paste AI prompt
+- [`config/portfolio.template.json`](./config/portfolio.template.json) — blank JSON schema for any profession
 
 ---
 
