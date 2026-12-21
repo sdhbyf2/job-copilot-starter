@@ -107,7 +107,7 @@ Connecting Gmail lets the dashboard scan your inbox for **interviews, assessment
    npm run sync-emails:dry
    ```
 
-*(Using Outlook, Yahoo, or another IMAP provider? Update the host `imap.gmail.com` and port `993` in [`scripts/gmail-sync.mjs`](./scripts/gmail-sync.mjs) to your provider's IMAP server and use an app password.)*
+*(Using Outlook, Yahoo, or another IMAP provider? Set `IMAP_HOST` and `IMAP_PORT` in `.env.local` — e.g. `outlook.office365.com` / `993` — and optionally set `GMAIL_SYNC_SINCE=1-Jan-2026` to override the default 90-day lookback.)*
 
 ### Step 5: Start the Local Server
 In your IDE terminal, run:

@@ -30,9 +30,10 @@ function renderAppHtml() {
   :root { --bg:#0c100f; --card:#131917; --panel:#0f1513; --border:#24302c; --text:#edf2ef; --muted:#98a89e; --accent:#c9b58d; --green:#22c55e; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.45; }
-  .nav { position:sticky; top:0; z-index:40; background:#0f1513; border-bottom:1px solid var(--border); padding:0 16px; height:48px; display:flex; align-items:center; gap:10px; }
-  .brand { font-weight:800; font-size:13px; letter-spacing:.05em; color:var(--accent); white-space:nowrap; margin-right:6px; }
-  .nav-btn { background:transparent; color:var(--muted); border:1px solid transparent; border-radius:6px; padding:6px 11px; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; }
+  .nav { position:sticky; top:0; z-index:40; background:#0f1513; border-bottom:1px solid var(--border); padding:0 16px; min-height:48px; display:flex; align-items:center; gap:8px; overflow-x:auto; scrollbar-width:none; }
+  .nav::-webkit-scrollbar { display:none; }
+  .brand { font-weight:800; font-size:13px; letter-spacing:.05em; color:var(--accent); white-space:nowrap; margin-right:6px; flex-shrink:0; }
+  .nav-btn { background:transparent; color:var(--muted); border:1px solid transparent; border-radius:6px; padding:6px 10px; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; flex-shrink:0; }
   .nav-btn:hover { color:var(--text); background:#17211e; }
   .nav-btn.active { background:var(--accent); color:#0b0f0e; }
   .container { max-width:1480px; margin:0 auto; padding:20px; }
@@ -80,6 +81,11 @@ function renderAppHtml() {
   .hide { display:none; }
   @media (max-width:1100px) { .kpis { grid-template-columns:repeat(3,minmax(0,1fr)); } }
   @media (max-width:860px) {
+    .container { padding:12px; }
+    .panel { padding:14px; }
+    .nav { padding:8px 10px; gap:4px; }
+    .nav-btn { padding:5px 8px; font-size:11.5px; }
+    .brand { font-size:12px; margin-right:2px; }
     .kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .drawer-grid, .form-grid { grid-template-columns:1fr; }
     .table-wrap { border:none; background:transparent; }
@@ -159,7 +165,7 @@ function renderApplied() {
     return main + '<tr class="drawer"><td colspan="5"><div class="drawer-grid">' +
       '<div class="box"><div class="box-t">Email Evidence</div>' + esc(j.outcomeEmailSubject || 'No matched email yet.') + '<div class="meta">' + esc(j.outcomeEmailSnippet || '') + '</div></div>' +
       '<div class="box"><div class="box-t">Notes / Reason</div><input style="width:100%" id="rsn-' + esc(j.id) + '" value="' + esc(j.outcomeReason || '') + '" placeholder="e.g. Interview lost on technical round"/> <button class="btn primary" style="margin-top:6px" data-savereason="' + esc(j.id) + '">Save Reason</button></div>' +
-      '<div class="box"><div class="box-t">Actions</div><button class="btn" data-back="' + esc(j.id) + '">Move back to Ready</button></div>' +
+      '<div class="box"><div class="box-t">Actions</div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-back="' + esc(j.id) + '">Move back to Ready</button><button class="btn" data-del="' + esc(j.id) + '">Delete</button></div></div>' +
       '</div></td></tr>';
   }).join('');
   el.innerHTML =
@@ -175,7 +181,13 @@ function renderApplied() {
     '<div class="table-wrap"><table><thead><tr><th style="width:32%">Company &middot; Role</th><th style="width:20%">Applied &middot; Channel</th><th style="width:10%">Match</th><th style="width:24%">Status &middot; Reason</th><th style="width:14%">Actions</th></tr></thead><tbody>' +
     (rows || '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px">No applied roles yet. Add a role or run Discovery.</td></tr>') + '</tbody></table></div>';
   el.querySelector('#ar-sort').value = state.sort;
-  el.querySelector('#ar-q').oninput = e => { state.q = e.target.value; renderApplied(); };
+  el.querySelector('#ar-q').oninput = e => {
+    const pos = e.target.selectionStart;
+    state.q = e.target.value;
+    renderApplied();
+    const again = document.getElementById('ar-q');
+    if (again) { again.focus(); if (pos != null) again.setSelectionRange(pos, pos); }
+  };
   el.querySelector('#ar-sort').onchange = e => { state.sort = e.target.value; renderApplied(); };
   el.querySelector('#btn-sync').onclick = async e => {
     e.target.textContent = 'Syncing...';
@@ -196,7 +208,7 @@ function renderQueue() {
     '<div class="table-wrap"><table><thead><tr><th style="width:45%">Company &middot; Role</th><th style="width:25%">Location &middot; Portal</th><th style="width:30%">Actions</th></tr></thead><tbody>' +
     (q.map(j => '<tr class="ar-row"><td class="lead"><strong>' + esc(j.company) + '</strong><span class="sep">&middot;</span><a class="link" href="' + esc(j.applyUrl) + '" target="_blank">' + esc(j.title) + ' &#8599;</a></td>' +
       '<td data-label="Location">' + esc(j.location || '-') + ' &middot; ' + esc(j.portal || 'Portal') + '</td>' +
-      '<td data-label="Actions"><button class="btn primary" data-fill="' + esc(j.id) + '">Auto-Fill in Chrome</button> <button class="btn" data-mark="' + esc(j.id) + '">Mark Applied</button></td></tr>').join('') || '<tr><td colspan="3" style="text-align:center;color:var(--muted);padding:24px">No roles waiting. Set your keywords in My Profile and click Run Discovery, or use Add Job.</td></tr>') +
+      '<td data-label="Actions"><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn primary" data-fill="' + esc(j.id) + '">Auto-Fill in Chrome</button> <button class="btn" data-mark="' + esc(j.id) + '">Mark Applied</button> <button class="btn" data-del="' + esc(j.id) + '">Delete</button></div></td></tr>').join('') || '<tr><td colspan="3" style="text-align:center;color:var(--muted);padding:24px">No roles waiting. Set your keywords in My Profile and click Run Discovery, or use Add Job.</td></tr>') +
     '</tbody></table></div>';
   el.querySelector('#btn-disc').onclick = async e => {
     e.target.textContent = 'Discovering...';
@@ -229,16 +241,30 @@ function renderProfile() {
   const p = state.profile || {};
   const pref = p.preferences || {};
   const ans = p.answers || {};
+  const links = p.links || {};
+  const cv = p.cv || {};
   el.innerHTML = '<h2 class="title">My Profile &amp; Job Search Preferences</h2><p class="sub">Stored locally in <code>config/profile.json</code>. Used for discovery, Playwright autofill, and open-ended answers.</p>' +
     '<form id="prof-form" class="form-grid">' +
       '<div class="field"><label>Full Name</label><input name="fullName" value="' + esc(p.fullName||'') + '"/></div>' +
-      '<div class="field"><label>Email</label><input name="email" value="' + esc(p.email||'') + '"/></div>' +
+      '<div class="field"><label>Email</label><input name="email" type="email" value="' + esc(p.email||'') + '"/></div>' +
       '<div class="field"><label>Phone</label><input name="phone" value="' + esc(p.phone||'') + '"/></div>' +
+      '<div class="field"><label>City</label><input name="city" value="' + esc(p.city||'') + '"/></div>' +
+      '<div class="field"><label>Postal / ZIP Code</label><input name="postcode" value="' + esc(p.postcode||'') + '"/></div>' +
+      '<div class="field"><label>Country</label><input name="country" value="' + esc(p.country||'') + '"/></div>' +
+      '<div class="field"><label>LinkedIn URL</label><input name="linkedin" value="' + esc(links.linkedin||'') + '"/></div>' +
+      '<div class="field"><label>Portfolio URL</label><input name="portfolio" value="' + esc(links.portfolio||'') + '"/></div>' +
+      '<div class="field"><label>GitHub / Other URL</label><input name="github" value="' + esc(links.github||'') + '"/></div>' +
+      '<div class="field"><label>Master CV File Path</label><input name="cvMasterFile" placeholder="cv/Your_Name_CV.pdf" value="' + esc(cv.masterFile||'') + '"/></div>' +
+      '<div class="field"><label>Upload Filename</label><input name="cvUploadFilename" placeholder="Your_Name_CV.pdf" value="' + esc(cv.uploadFilename||'') + '"/></div>' +
       '<div class="field"><label>Search Location</label><input name="searchLocation" value="' + esc(pref.searchLocation||'') + '"/></div>' +
+      '<div class="field"><label>Salary Expectation</label><input name="salaryExpectation" value="' + esc(pref.salaryExpectation||'') + '"/></div>' +
+      '<div class="field"><label>Notice Period</label><input name="noticePeriod" value="' + esc(pref.noticePeriod||'') + '"/></div>' +
       '<div class="field" style="grid-column:1/-1"><label>Search Keywords (comma-separated, any field/role)</label><input name="searchKeywords" value="' + esc((pref.searchKeywords||[]).join(', ')) + '"/></div>' +
       '<div class="field" style="grid-column:1/-1"><label>Exclude Keywords (comma-separated)</label><input name="excludeKeywords" value="' + esc((pref.excludeKeywords||[]).join(', ')) + '"/></div>' +
       '<div class="field" style="grid-column:1/-1"><label>Personal Summary (used on open-ended text fields)</label><textarea rows="3" name="summary">' + esc(ans.summary||'') + '</textarea></div>' +
+      '<div class="field" style="grid-column:1/-1"><label>Motivation Template (supports {company} and {role})</label><textarea rows="2" name="motivation">' + esc(ans.motivation||'') + '</textarea></div>' +
       '<div class="field" style="grid-column:1/-1"><label>Recent Project / Achievement</label><textarea rows="3" name="recentProjectOrAchievement">' + esc(ans.recentProjectOrAchievement||'') + '</textarea></div>' +
+      '<div class="field" style="grid-column:1/-1"><label>Stakeholder / Client Example</label><textarea rows="2" name="stakeholderExample">' + esc(ans.stakeholderExample||'') + '</textarea></div>' +
       '<div style="grid-column:1/-1"><button class="btn solid" type="submit">Save Profile</button></div>' +
     '</form>';
   el.querySelector('#prof-form').onsubmit = async e => {
@@ -260,6 +286,7 @@ document.addEventListener('click', async e => {
   const tg = e.target.closest('[data-toggle]'); if (tg) { state.expanded[tg.dataset.toggle] = !state.expanded[tg.dataset.toggle]; renderApplied(); return; }
   const sr = e.target.closest('[data-savereason]'); if (sr) { const v = document.getElementById('rsn-' + sr.dataset.savereason).value; await post('/api/status', { id: sr.dataset.savereason, outcomeReason: v }); load(); return; }
   const bk = e.target.closest('[data-back]'); if (bk) { await post('/api/status', { id: bk.dataset.back, status: 'Ready to Apply' }); load(); return; }
+  const dl = e.target.closest('[data-del]'); if (dl) { if (confirm('Remove this job from your local tracker?')) { await post('/api/delete', { id: dl.dataset.del }); load(); } return; }
   const mk = e.target.closest('[data-mark]'); if (mk) { await post('/api/status', { id: mk.dataset.mark, status: 'Awaiting Response' }); load(); return; }
   const fl = e.target.closest('[data-fill]'); if (fl) { fl.textContent = 'Opening...'; const r = await post('/api/autofill', { id: fl.dataset.fill }); alert(r.ok ? (r.submitted ? 'Submitted!' : (r.blockedReason || 'Pre-filled in Chrome')) : (r.error || 'Error')); load(); return; }
 });
@@ -298,9 +325,17 @@ const server = http.createServer(async (req, res) => {
     res.end(renderAppHtml());
     return;
   }
+  if (req.method === "GET" && url.pathname === "/api/health") {
+    return send(200, { ok: true });
+  }
   if (req.method === "GET" && url.pathname === "/api/data") {
     const p = loadProfile();
     return send(200, { jobs: loadTracker(), profile: p, sentLog: loadSentLog(), cvFound: Boolean(getMasterCvPath(p)) });
+  }
+  if (req.method === "POST" && url.pathname === "/api/delete") {
+    const b = await readJson(req);
+    saveTracker(loadTracker().filter((j) => j.id !== b.id));
+    return send(200, { ok: true });
   }
   if (req.method === "POST" && url.pathname === "/api/add-job") {
     const b = await readJson(req);
@@ -346,40 +381,64 @@ const server = http.createServer(async (req, res) => {
     cur.lastName = parts.slice(1).join(" ") || cur.lastName;
     cur.email = b.email ?? cur.email;
     cur.phone = b.phone ?? cur.phone;
+    cur.city = b.city ?? cur.city;
+    cur.postcode = b.postcode ?? cur.postcode;
+    cur.country = b.country ?? cur.country;
+    cur.links = {
+      ...(cur.links || {}),
+      linkedin: b.linkedin ?? cur.links?.linkedin,
+      portfolio: b.portfolio ?? cur.links?.portfolio,
+      github: b.github ?? cur.links?.github,
+    };
+    cur.cv = {
+      ...(cur.cv || {}),
+      masterFile: b.cvMasterFile ?? cur.cv?.masterFile,
+      uploadFilename: b.cvUploadFilename ?? cur.cv?.uploadFilename,
+    };
     cur.preferences = {
       ...(cur.preferences || {}),
       searchLocation: b.searchLocation ?? cur.preferences?.searchLocation,
+      salaryExpectation: b.salaryExpectation ?? cur.preferences?.salaryExpectation,
+      noticePeriod: b.noticePeriod ?? cur.preferences?.noticePeriod,
       searchKeywords: String(b.searchKeywords || "").split(",").map((x) => x.trim()).filter(Boolean),
       excludeKeywords: String(b.excludeKeywords || "").split(",").map((x) => x.trim()).filter(Boolean),
     };
     cur.answers = {
       ...(cur.answers || {}),
       summary: b.summary ?? cur.answers?.summary,
+      motivation: b.motivation ?? cur.answers?.motivation,
       recentProjectOrAchievement: b.recentProjectOrAchievement ?? cur.answers?.recentProjectOrAchievement,
+      stakeholderExample: b.stakeholderExample ?? cur.answers?.stakeholderExample,
     };
     saveProfile(cur);
     return send(200, { ok: true });
   }
   if (req.method === "POST" && url.pathname === "/api/discover") {
-    return send(200, await discoverJobs());
+    try { return send(200, await discoverJobs()); }
+    catch (err) { return send(500, { ok: false, error: err?.message || "Discovery failed" }); }
   }
   if (req.method === "POST" && url.pathname === "/api/sync-outcomes") {
-    return send(200, await syncEmailOutcomes({ dryRun: false }));
+    try { return send(200, await syncEmailOutcomes({ dryRun: false })); }
+    catch (err) { return send(500, { ok: false, error: err?.message || "IMAP sync failed" }); }
   }
   if (req.method === "POST" && url.pathname === "/api/autofill") {
-    const b = await readJson(req);
-    const jobs = loadTracker();
-    const job = jobs.find((j) => j.id === b.id);
-    if (!job) return send(404, { ok: false, error: "Job not found" });
-    const resFill = await autofillJobInBrowser(job, { attemptSubmit: true });
-    if (resFill.submitted) {
-      job.status = "Awaiting Response";
-      job.appliedAt = new Date().toISOString();
-      job.appliedVia = `Browser Auto-Apply (${job.portal || "Portal"})`;
-      saveTracker(jobs);
-      appendSentLog({ jobId: job.id, company: job.company, title: job.title, method: "portal", to: resFill.url, result: "accepted" });
+    try {
+      const b = await readJson(req);
+      const jobs = loadTracker();
+      const job = jobs.find((j) => j.id === b.id);
+      if (!job) return send(404, { ok: false, error: "Job not found" });
+      const resFill = await autofillJobInBrowser(job, { attemptSubmit: true });
+      if (resFill.submitted) {
+        job.status = "Awaiting Response";
+        job.appliedAt = new Date().toISOString();
+        job.appliedVia = `Browser Auto-Apply (${job.portal || "Portal"})`;
+        saveTracker(jobs);
+        appendSentLog({ jobId: job.id, company: job.company, title: job.title, method: "portal", to: resFill.url, result: "accepted" });
+      }
+      return send(200, resFill);
+    } catch (err) {
+      return send(500, { ok: false, error: err?.message || "Playwright autofill failed" });
     }
-    return send(200, resFill);
   }
   res.writeHead(404);
   res.end("Not found");

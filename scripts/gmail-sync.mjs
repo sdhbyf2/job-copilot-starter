@@ -301,10 +301,19 @@ function matchEmailToJobs(msg, appliedJobs, sentByJobId, isBounce = false) {
   return bestScore >= 45 ? { job: best, score: bestScore } : null;
 }
 
-export async function syncEmailOutcomes({ dryRun = false, sinceDate = "1-Oct-2026" } = {}) {
+function defaultSinceDate(daysAgo = 90) {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const d = new Date(Date.now() - daysAgo * 86400000);
+  return `${d.getUTCDate()}-${months[d.getUTCMonth()]}-${d.getUTCFullYear()}`;
+}
+
+export async function syncEmailOutcomes({ dryRun = false, sinceDate } = {}) {
   loadEnvLocal();
   const user = process.env.GMAIL_USER;
   const pass = process.env.GMAIL_APP_PASSWORD;
+  const imapHost = process.env.IMAP_HOST || "imap.gmail.com";
+  const imapPort = Number(process.env.IMAP_PORT || 993);
+  const effectiveSince = sinceDate || process.env.GMAIL_SYNC_SINCE || defaultSinceDate(90);
   if (!user || !pass) return { ok: false, error: "Set GMAIL_USER and GMAIL_APP_PASSWORD in .env.local first." };
 
   const jobs = loadTracker();
@@ -317,12 +326,12 @@ export async function syncEmailOutcomes({ dryRun = false, sinceDate = "1-Oct-202
   }
   const appliedJobs = jobs.filter((j) => APPLIED_STATUSES.includes(j.status) || Boolean(j.appliedAt) || sentByJobId.has(j.id));
 
-  const client = new SimpleImapClient("imap.gmail.com", 993);
+  const client = new SimpleImapClient(imapHost, imapPort);
   try {
     await client.connect();
     await client.cmd(`LOGIN "${user.replace(/"/g, '\\"')}" "${pass.replace(/"/g, '\\"')}"`);
     await client.cmd('SELECT "[Gmail]/All Mail"').catch(() => client.cmd('SELECT "INBOX"'));
-    const searchRes = await client.cmd(`UID SEARCH SINCE ${sinceDate}`, { timeoutMs: 30000 });
+    const searchRes = await client.cmd(`UID SEARCH SINCE ${effectiveSince}`, { timeoutMs: 30000 });
     const uidLine = searchRes.split(/\r?\n/).find((l) => l.startsWith("* SEARCH")) || "";
     const allUids = uidLine.replace("* SEARCH", "").trim().split(/\s+/).filter((x) => /^\d+$/.test(x));
 
@@ -389,7 +398,7 @@ export async function syncEmailOutcomes({ dryRun = false, sinceDate = "1-Oct-202
       summaryCounts[j.status] = (summaryCounts[j.status] || 0) + 1;
     }
 
-    const report = { ok: true, syncedAt: new Date().toISOString(), totalScanned: allUids.length, uniqueJobsMatched: bestByJobId.size, summaryCounts };
+    const report = { ok: true, syncedAt: new Date().toISOString(), sinceDate: effectiveSince, totalScanned: allUids.length, uniqueJobsMatched: bestByJobId.size, summaryCounts };
     if (!dryRun) saveTracker(jobs);
     fs.writeFileSync(OUTCOME_REPORT_FILE, JSON.stringify(report, null, 2), "utf8");
     return report;
