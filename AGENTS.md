@@ -28,6 +28,7 @@ You are helping a user customize and operate **Job Copilot Starter**, a local-fi
 - **Add Playwright selectors for a specific ATS (Greenhouse, Ashby, Lever, Workday, etc.):** Extend `fieldMap` / apply-button selectors in `scripts/playwright-apply.mjs`, keeping CAPTCHA & login checks intact.
 - **Customize dashboard UI / statuses / columns:** Edit `renderAppHtml()` in `scripts/server.mjs` and keep `APPLIED_STATUSES` in `scripts/copilot-helpers.mjs` in sync. Preserve mobile responsiveness (`<= 860px` card layout).
 - **Build the user's portfolio website:** Follow `PORTFOLIO_BUILD_GUIDE.md` in a **separate folder** (static light-editorial design, **no chatbot**, no backend).
+- **Mobile access or free AI / Ollama fallback:** Follow `MOBILE_AND_FREE_AI_GUIDE.md`. Keep `HOST=127.0.0.1` as default (only opt into `HOST=0.0.0.0` on trusted Wi-Fi or Tailscale), and if adding optional LLM calls, always fall back gracefully on HTTP `429` / quota errors to static `config/profile.json` answers without breaking the tracker.
 
 ## Verification Commands
 ```bash

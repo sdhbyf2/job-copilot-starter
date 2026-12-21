@@ -17,6 +17,7 @@ import { discoverJobs } from "./discover.mjs";
 import { autofillJobInBrowser } from "./playwright-apply.mjs";
 
 loadEnvLocal();
+const HOST = process.env.HOST || "127.0.0.1";
 const PORT = Number(process.env.JOB_COPILOT_PORT || 4456);
 
 function renderAppHtml() {
@@ -444,6 +445,10 @@ const server = http.createServer(async (req, res) => {
   res.end("Not found");
 });
 
-server.listen(PORT, "127.0.0.1", () => {
-  console.log(`Job Copilot Starter running at http://127.0.0.1:${PORT}`);
+server.listen(PORT, HOST, () => {
+  const displayHost = HOST === "0.0.0.0" ? "localhost (and your LAN IP on trusted Wi-Fi)" : HOST;
+  console.log(`Job Copilot Starter running at http://${displayHost}:${PORT}`);
+  if (HOST === "0.0.0.0") {
+    console.log("Warning: Dashboard has no login wall. Use only on trusted home Wi-Fi or Tailscale — never expose publicly.");
+  }
 });

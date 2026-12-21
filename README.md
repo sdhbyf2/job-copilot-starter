@@ -170,6 +170,10 @@ Want an AI coding agent (**Antigravity**, **Cursor**, **Claude Code**, **Codex**
 - [`AGENTS.md`](./AGENTS.md) — repo map, safety/privacy rules, and edit guide (auto-loaded by most agents)
 - [`AGENT_SETUP_GUIDE.md`](./AGENT_SETUP_GUIDE.md) — ready-to-paste prompts for initial setup, new job boards, ATS support, Gmail/IMAP tweaks, and building your portfolio
 
+## Mobile Access & Free AI Plans (No Paid Subscription Needed)
+Want to use the tracker on your **phone** (home Wi-Fi `HOST=0.0.0.0`, Tailscale, or Android Termux) or customize the repo with **zero paid AI plan** (free tiers, local **Ollama**, and what to do if a free rate limit/`429` hits)?
+- [`MOBILE_AND_FREE_AI_GUIDE.md`](./MOBILE_AND_FREE_AI_GUIDE.md) — full step-by-step guide, fallback workflow, and security checklist
+
 ---
 
 ## Privacy & Safety

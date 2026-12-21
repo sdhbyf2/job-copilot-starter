@@ -58,3 +58,4 @@ tailored to my profession using my real details, then verify desktop and mobile.
 - Never paste your Gmail App Password or API keys directly into chat — type them into `.env.local` yourself.
 - Confirm `.env.local`, `cv/`, and `local_storage_records/` stay git-ignored before pushing any fork to GitHub.
 - Always review answers the agent plans to submit on real job portals or recruiter emails.
+- Working with **no paid AI plan**, on **mobile**, or hit a free-tier usage limit (`429`)? See [`MOBILE_AND_FREE_AI_GUIDE.md`](./MOBILE_AND_FREE_AI_GUIDE.md).
