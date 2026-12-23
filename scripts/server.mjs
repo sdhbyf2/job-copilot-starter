@@ -21,7 +21,7 @@ import {
 import { syncEmailOutcomes } from "./gmail-sync.mjs";
 import { discoverJobs } from "./discover.mjs";
 import { autofillJobInBrowser } from "./playwright-apply.mjs";
-import { tailorForJob, buildFollowUpDraft, generateTailoredCvPdf } from "./tailor.mjs";
+import { tailorForJob, buildFollowUpDraft, generateTailoredCvPdf, generateInterviewPrep, listConfiguredAiProviders } from "./tailor.mjs";
 import { sendEmailApplication } from "./email-apply.mjs";
 
 loadEnvLocal();
@@ -410,13 +410,30 @@ function openTailorModal(job, draft, isFollowUp = false) {
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">' +
       '<button class="btn" id="m-copy">Copy Draft</button>' +
       (isFollowUp ? '' : '<button class="btn primary" id="m-pdf">Generate Tailored PDF CV</button>') +
+      (isFollowUp ? '' : '<button class="btn" id="m-prep">Prep &amp; Q&amp;A</button>') +
       pdfLink +
       '<button class="btn solid" id="m-send">Send via SMTP' + (isFollowUp ? '' : ' (attaches CV)') + '</button>' +
     '</div>' +
-    '<div id="m-status" class="meta" style="margin-top:6px"></div>';
+    '<div id="m-status" class="meta" style="margin-top:6px"></div>' +
+    '<div id="m-prep-box" style="margin-top:10px"></div>';
   bg.classList.add('open');
   card.querySelector('#m-close').onclick = closeModal;
   card.querySelector('#m-copy').onclick = () => { navigator.clipboard?.writeText(card.querySelector('#m-body').value); card.querySelector('#m-copy').textContent = 'Copied!'; };
+  const prepBtn = card.querySelector('#m-prep');
+  if (prepBtn) {
+    prepBtn.onclick = async () => {
+      prepBtn.textContent = 'Preparing...';
+      prepBtn.disabled = true;
+      const box = card.querySelector('#m-prep-box');
+      const r = await post('/api/prep', { id: job.id });
+      prepBtn.disabled = false;
+      prepBtn.textContent = 'Refresh Prep & Q&A';
+      if (!r.ok) { box.innerHTML = '<div class="meta">' + esc(r.error || 'Could not generate prep.') + '</div>'; return; }
+      const qa = (r.screeningAnswers || []).map(x => '<div style="margin-bottom:8px"><strong>' + esc(x.question) + '</strong><div class="meta" style="margin-top:2px;color:#d7e2dc">' + esc(x.answer) + '</div></div>').join('');
+      const tips = (r.interviewPrep || []).map(t => '<li>' + esc(t) + '</li>').join('');
+      box.innerHTML = '<div class="box"><div class="box-t">Screening Q&amp;A &amp; Interview Prep (' + esc(r.provider) + ')</div>' + qa + (tips ? '<ul style="margin:6px 0 0 18px;padding:0;font-size:12px">' + tips + '</ul>' : '') + '</div>';
+    };
+  }
   const pdfBtn = card.querySelector('#m-pdf');
   if (pdfBtn) {
     pdfBtn.onclick = async () => {
@@ -428,7 +445,8 @@ function openTailorModal(job, draft, isFollowUp = false) {
       pdfBtn.textContent = 'Regenerate Tailored PDF CV';
       if (r.ok) {
         job.tailoredPdfFile = r.fileName;
-        st.innerHTML = 'Saved tailored PDF: <a class="link" href="/api/cv/' + encodeURIComponent(r.fileName) + '" target="_blank" rel="noopener noreferrer">' + esc(r.fileName) + ' &#8599;</a>';
+        const extra = r.provider ? (' (' + esc(r.provider) + (r.rejectedHallucinations ? ', blocked ' + r.rejectedHallucinations + ' unverified metric' : '') + ')') : '';
+        st.innerHTML = 'Saved tailored PDF: <a class="link" href="/api/cv/' + encodeURIComponent(r.fileName) + '" target="_blank" rel="noopener noreferrer">' + esc(r.fileName) + ' &#8599;</a>' + extra;
         load();
       } else {
         st.textContent = r.error || 'Could not generate PDF.';
@@ -610,13 +628,10 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/api/data") {
     const p = loadProfile();
     const cvFound = Boolean(getMasterCvPath(p));
-    const aiProvider = process.env.OLLAMA_URL
-      ? `Ollama (${process.env.OLLAMA_MODEL || "llama3.2"}) + local fallback`
-      : process.env.GROQ_API_KEY
-        ? "Groq free tier + local fallback"
-        : process.env.GEMINI_API_KEY
-          ? "Gemini free tier + local fallback"
-          : "local-deterministic ($0 offline)";
+    const configuredAi = listConfiguredAiProviders();
+    const aiProvider = configuredAi.length
+      ? `${configuredAi.join(" → ")} → local fallback`
+      : "local-deterministic ($0 offline)";
     return send(200, {
       jobs: loadTracker(),
       profile: p,
@@ -679,9 +694,19 @@ const server = http.createServer(async (req, res) => {
       job.matchedKeywords = resPdf.match.matched;
       job.missingKeywords = resPdf.match.missing;
       saveTracker(jobs);
-      return send(200, { ok: true, fileName: resPdf.fileName, match: resPdf.match });
+      return send(200, { ok: true, fileName: resPdf.fileName, match: resPdf.match, provider: resPdf.provider, rejectedHallucinations: resPdf.rejectedHallucinations });
     } catch (err) {
       return send(500, { ok: false, error: err?.message || "PDF generation failed" });
+    }
+  }
+  if (req.method === "POST" && url.pathname === "/api/prep") {
+    try {
+      const b = await readJson(req);
+      const job = loadTracker().find((j) => j.id === b.id);
+      if (!job) return send(404, { ok: false, error: "Job not found" });
+      return send(200, { ok: true, ...(await generateInterviewPrep(job)) });
+    } catch (err) {
+      return send(500, { ok: false, error: err?.message || "Prep generation failed" });
     }
   }
   if (req.method === "POST" && url.pathname === "/api/followup-draft") {

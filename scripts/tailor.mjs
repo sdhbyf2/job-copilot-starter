@@ -100,10 +100,194 @@ export function buildDeterministicDraft(job = {}, profile = loadProfile(), match
   return lines.filter((l, i, arr) => l !== "" || (i > 0 && arr[i - 1] !== "")).join("\n").trim();
 }
 
+export function listConfiguredAiProviders(env = process.env) {
+  const out = [];
+  if (env.OLLAMA_URL) out.push(`ollama:${env.OLLAMA_MODEL || "llama3.2"}`);
+  if (env.OPENAI_API_KEY) out.push(`openai:${env.OPENAI_MODEL || "gpt-4o-mini"}`);
+  if (env.ANTHROPIC_API_KEY) out.push(`anthropic:${env.ANTHROPIC_MODEL || "claude-sonnet-4-20250514"}`);
+  if (env.OPENROUTER_API_KEY) out.push(`openrouter:${env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free"}`);
+  if (env.GROQ_API_KEY) out.push(`groq:${env.GROQ_MODEL || "openai/gpt-oss-20b"}`);
+  if (env.GEMINI_API_KEY) out.push(`gemini:${env.GEMINI_MODEL || "gemini-3.8-flash"}`);
+  return out;
+}
+
+export async function callAiText(prompt, { env = process.env, fetchImpl = fetch, temperature = 0.35 } = {}) {
+  const providers = [];
+
+  if (env.OLLAMA_URL) {
+    const base = env.OLLAMA_URL.replace(/\/$/, "");
+    const model = env.OLLAMA_MODEL || "llama3.2";
+    providers.push({
+      id: `ollama:${model}`,
+      run: async () => {
+        const r = await fetchImpl(`${base}/api/generate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model, prompt, stream: false }),
+          signal: AbortSignal.timeout(25000),
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const d = await r.json();
+        return d?.response?.trim() || "";
+      },
+    });
+  }
+
+  if (env.OPENAI_API_KEY) {
+    const base = (env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
+    const model = env.OPENAI_MODEL || "gpt-4o-mini";
+    providers.push({
+      id: `openai:${model}`,
+      run: async () => {
+        const r = await fetchImpl(`${base}/chat/completions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.OPENAI_API_KEY}` },
+          body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], temperature }),
+          signal: AbortSignal.timeout(25000),
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const d = await r.json();
+        return d?.choices?.[0]?.message?.content?.trim() || "";
+      },
+    });
+  }
+
+  if (env.ANTHROPIC_API_KEY) {
+    const model = env.ANTHROPIC_MODEL || "claude-sonnet-4-20250514";
+    providers.push({
+      id: `anthropic:${model}`,
+      run: async () => {
+        const r = await fetchImpl("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": env.ANTHROPIC_API_KEY,
+            "anthropic-version": "2023-06-01",
+          },
+          body: JSON.stringify({ model, max_tokens: 1200, messages: [{ role: "user", content: prompt }] }),
+          signal: AbortSignal.timeout(25000),
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const d = await r.json();
+        return (d?.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n").trim();
+      },
+    });
+  }
+
+  if (env.OPENROUTER_API_KEY) {
+    const model = env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free";
+    providers.push({
+      id: `openrouter:${model}`,
+      run: async () => {
+        const r = await fetchImpl("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.OPENROUTER_API_KEY}` },
+          body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], temperature }),
+          signal: AbortSignal.timeout(25000),
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const d = await r.json();
+        return d?.choices?.[0]?.message?.content?.trim() || "";
+      },
+    });
+  }
+
+  if (env.GROQ_API_KEY) {
+    const model = env.GROQ_MODEL || "openai/gpt-oss-20b";
+    providers.push({
+      id: `groq:${model}`,
+      run: async () => {
+        const r = await fetchImpl("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.GROQ_API_KEY}` },
+          body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], temperature }),
+          signal: AbortSignal.timeout(20000),
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const d = await r.json();
+        return d?.choices?.[0]?.message?.content?.trim() || "";
+      },
+    });
+  }
+
+  if (env.GEMINI_API_KEY) {
+    const model = env.GEMINI_MODEL || "gemini-3.8-flash";
+    providers.push({
+      id: `gemini:${model}`,
+      run: async () => {
+        const r = await fetchImpl(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+            signal: AbortSignal.timeout(20000),
+          },
+        );
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const d = await r.json();
+        return d?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+      },
+    });
+  }
+
+  // Fallback chain: gracefully skip any provider that times out, errors, or hits HTTP 429
+  for (const p of providers) {
+    try {
+      const text = await p.run();
+      if (text) return { text, provider: p.id };
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+export function extractJsonBlock(raw = "") {
+  const cleaned = String(raw || "").replace(/```json\s*/gi, "").replace(/```/g, "").trim();
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try { return JSON.parse(cleaned.slice(start, end + 1)); } catch { return null; }
+}
+
+function collectNumbers(text = "") {
+  return new Set((String(text || "").match(/\d+(?:[.,]\d+)?%?/g) || []).map((n) => n.replace(/,/g, "")));
+}
+
+export function sanitizeTailoredJson(parsed, profile = {}) {
+  if (!parsed || typeof parsed !== "object") return { summary: "", experienceBullets: null, rejectedCount: 0 };
+  const allowedNums = collectNumbers(JSON.stringify({
+    answers: profile.answers || {},
+    experience: profile.experience || [],
+    preferences: profile.preferences || {},
+  }));
+  let rejectedCount = 0;
+  const isSafeLine = (line) => {
+    const s = String(line || "").trim();
+    if (!s || s.length > 360) return false;
+    for (const num of collectNumbers(s)) {
+      if (!allowedNums.has(num)) { rejectedCount += 1; return false; }
+    }
+    return true;
+  };
+  const summary = typeof parsed.summary === "string" && isSafeLine(parsed.summary) ? parsed.summary.trim() : "";
+  let experienceBullets = null;
+  if (Array.isArray(parsed.experienceBullets) && Array.isArray(profile.experience)) {
+    experienceBullets = profile.experience.map((exp, idx) => {
+      const candidate = parsed.experienceBullets[idx];
+      if (!Array.isArray(candidate)) return Array.isArray(exp.bullets) ? exp.bullets : [];
+      const kept = candidate.filter(isSafeLine).slice(0, 6);
+      return kept.length ? kept : (Array.isArray(exp.bullets) ? exp.bullets : []);
+    });
+  }
+  return { summary, experienceBullets, rejectedCount };
+}
+
 async function tryFreeAiDraft(job, profile, match) {
   const prompt = [
     `Write a concise, genuine, first-person job application cover letter (150-220 words).`,
-    `Do NOT invent skills, employers, metrics, or visa facts that are not in the profile below.`,
+    `Do NOT invent skills, employers, metrics, numbers, or visa facts that are not in the profile below.`,
     `Role: ${job.title || ""} at ${job.company || ""}`,
     `Job excerpt: ${String(job.description || "").slice(0, 1400)}`,
     `Candidate profile JSON: ${JSON.stringify({
@@ -114,59 +298,7 @@ async function tryFreeAiDraft(job, profile, match) {
       matchedKeywords: match.matched,
     })}`,
   ].join("\n\n");
-
-  // 1) Local Ollama (100% free & offline)
-  if (process.env.OLLAMA_URL) {
-    const base = process.env.OLLAMA_URL.replace(/\/$/, "");
-    const model = process.env.OLLAMA_MODEL || "llama3.2";
-    const r = await fetch(`${base}/api/generate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model, prompt, stream: false }),
-      signal: AbortSignal.timeout(25000),
-    });
-    if (r.ok) {
-      const d = await r.json();
-      if (d?.response?.trim()) return { text: d.response.trim(), provider: `ollama:${model}` };
-    }
-  }
-
-  // 2) Groq free tier (verify active IDs at https://console.groq.com/docs/models)
-  if (process.env.GROQ_API_KEY) {
-    const model = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
-    const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
-      body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], temperature: 0.4 }),
-      signal: AbortSignal.timeout(20000),
-    });
-    if (r.ok) {
-      const d = await r.json();
-      const text = d?.choices?.[0]?.message?.content?.trim();
-      if (text) return { text, provider: `groq:${model}` };
-    }
-  }
-
-  // 3) Gemini free tier (verify active Flash ID at https://aistudio.google.com)
-  if (process.env.GEMINI_API_KEY) {
-    const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-    const r = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-        signal: AbortSignal.timeout(20000),
-      },
-    );
-    if (r.ok) {
-      const d = await r.json();
-      const text = d?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-      if (text) return { text, provider: `gemini:${model}` };
-    }
-  }
-
-  return null;
+  return callAiText(prompt);
 }
 
 export function buildFollowUpDraft(job = {}, profile = loadProfile()) {
@@ -194,7 +326,7 @@ function escHtml(s = "") {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-export function buildTailoredCvHtml(job = {}, profile = loadProfile(), match = null) {
+export function buildTailoredCvHtml(job = {}, profile = loadProfile(), match = null, tailoredOverride = null) {
   const info = match || scoreJobMatch(job, profile);
   const name = profile.fullName && !/YOUR FULL NAME/i.test(profile.fullName) ? profile.fullName : "Your Name";
   const contact = [
@@ -208,7 +340,7 @@ export function buildTailoredCvHtml(job = {}, profile = loadProfile(), match = n
     profile?.links?.github || "",
   ].filter(Boolean).map((u) => `<a href="${escHtml(u)}">${escHtml(u.replace(/^https?:\/\//, ""))}</a>`).join(" &middot; ");
 
-  const summary = String(profile?.answers?.summary || "").trim();
+  const summary = String((tailoredOverride && tailoredOverride.summary) || profile?.answers?.summary || "").trim();
   const targetRole = String(job.title || (profile?.preferences?.targetRoles || [])[0] || "").trim();
   const kwList = [...new Set([...info.matched, ...(profile?.preferences?.searchKeywords || []).filter((k) => !/replace with/i.test(k))])].slice(0, 14);
   const expList = Array.isArray(profile.experience) ? profile.experience : [];
@@ -219,8 +351,9 @@ export function buildTailoredCvHtml(job = {}, profile = loadProfile(), match = n
   ].filter((x) => x && !/^describe /i.test(x));
 
   const expHtml = expList.length
-    ? `<section><h2>Experience</h2>${expList.map((e) => {
-        const bullets = Array.isArray(e.bullets) ? e.bullets : [];
+    ? `<section><h2>Experience</h2>${expList.map((e, idx) => {
+        const overrideBullets = tailoredOverride?.experienceBullets?.[idx];
+        const bullets = Array.isArray(overrideBullets) && overrideBullets.length ? overrideBullets : (Array.isArray(e.bullets) ? e.bullets : []);
         return `<div class="item"><div class="item-head"><strong>${escHtml(e.role || e.title || "")}${e.company ? " &mdash; " + escHtml(e.company) : ""}</strong><span>${escHtml(e.dates || "")}</span></div>${e.location ? `<div class="sub">${escHtml(e.location)}</div>` : ""}${bullets.length ? `<ul>${bullets.map((b) => `<li>${escHtml(b)}</li>`).join("")}</ul>` : ""}</div>`;
       }).join("")}</section>`
     : "";
@@ -275,10 +408,30 @@ export function buildTailoredCvHtml(job = {}, profile = loadProfile(), match = n
 </html>`;
 }
 
-export async function generateTailoredCvPdf(job = {}, profile = loadProfile()) {
+export async function generateTailoredCvPdf(job = {}, profile = loadProfile(), { useAi = true } = {}) {
+  loadEnvLocal();
   ensureDirs();
   const match = scoreJobMatch(job, profile);
-  const html = buildTailoredCvHtml(job, profile, match);
+  let tailoredOverride = null;
+  let aiProvider = "local-deterministic";
+  if (useAi && listConfiguredAiProviders().length) {
+    const prompt = [
+      `Return ONLY strict JSON (no markdown) with keys "summary" (string, 2-3 sentences tailored to the job) and "experienceBullets" (array of string arrays matching the exact number of experience entries).`,
+      `STRICT RULES: NEVER invent skills, employers, titles, dates, metrics, or numbers not present in the source profile JSON below. Only reorder, tighten, and emphasize relevant real facts.`,
+      `Role: ${job.title || ""} at ${job.company || ""}`,
+      `Job excerpt: ${String(job.description || "").slice(0, 1400)}`,
+      `Source profile: ${JSON.stringify({ summary: profile?.answers?.summary || "", experience: profile.experience || [], matchedKeywords: match.matched })}`,
+    ].join("\n\n");
+    const aiRes = await callAiText(prompt);
+    if (aiRes) {
+      const safe = sanitizeTailoredJson(extractJsonBlock(aiRes.text), profile);
+      if (safe.summary || safe.experienceBullets) {
+        tailoredOverride = safe;
+        aiProvider = aiRes.provider;
+      }
+    }
+  }
+  const html = buildTailoredCvHtml(job, profile, match, tailoredOverride);
   const safeComp = normalizeCompany(job.company || "company").slice(0, 24) || "company";
   const safeRole = normalizeCompany(job.title || "role").slice(0, 28) || "role";
   const fileName = `${safeComp}_${safeRole}.pdf`;
@@ -297,23 +450,63 @@ export async function generateTailoredCvPdf(job = {}, profile = loadProfile()) {
     const page = await browser.newPage();
     await page.setContent(html, { waitUntil: "load" });
     await page.pdf({ path: outPath, format: "A4", printBackground: true });
-    return { ok: true, fileName, outPath, match };
+    return { ok: true, fileName, outPath, match, provider: aiProvider, rejectedHallucinations: tailoredOverride?.rejectedCount || 0 };
   } finally {
     await browser.close();
   }
+}
+
+export function buildDeterministicPrep(job = {}, profile = loadProfile(), match = null) {
+  const info = match || scoreJobMatch(job, profile);
+  const company = job.company || "this company";
+  const role = job.title || "this role";
+  const ans = profile?.answers || {};
+  return {
+    provider: "local-deterministic",
+    screeningAnswers: [
+      { question: `Why are you interested in the ${role} role at ${company}?`, answer: String(ans.motivation || `Interested in applying my experience to ${role} at ${company}.`).replace(/\{company\}/gi, company).replace(/\{role\}/gi, role) },
+      { question: "Tell us about a recent achievement or problem you solved.", answer: String(ans.recentProjectOrAchievement || ans.summary || "Add your recentProjectOrAchievement in My Profile.") },
+      { question: "Describe working with stakeholders, clients, or colleagues.", answer: String(ans.stakeholderExample || "Add your stakeholderExample in My Profile.") },
+    ],
+    interviewPrep: [
+      `Highlight direct matches: ${info.matched.slice(0, 6).join(", ") || "add searchKeywords in My Profile"}.`,
+      info.missing.length ? `Prepare honest talking points for gaps: ${info.missing.slice(0, 5).join(", ")}.` : "Strong keyword alignment — prepare 2 concrete stories.",
+      `Prepare 2 questions about team priorities and success metrics for the first 90 days at ${company}.`,
+    ],
+  };
+}
+
+export async function generateInterviewPrep(job = {}, profile = loadProfile(), { useAi = true } = {}) {
+  loadEnvLocal();
+  const match = scoreJobMatch(job, profile);
+  if (useAi && listConfiguredAiProviders().length) {
+    const prompt = [
+      `Return ONLY strict JSON (no markdown) with keys "screeningAnswers" (array of 3 {question, answer} tailored first-person objects) and "interviewPrep" (array of 4 concise bullet strings).`,
+      `STRICT RULES: Use only facts from the profile below. Never invent metrics, employers, degrees, or visas.`,
+      `Role: ${job.title || ""} at ${job.company || ""}`,
+      `Job excerpt: ${String(job.description || "").slice(0, 1400)}`,
+      `Profile: ${JSON.stringify({ summary: profile?.answers?.summary, achievement: profile?.answers?.recentProjectOrAchievement, stakeholder: profile?.answers?.stakeholderExample, motivation: profile?.answers?.motivation, matched: match.matched, missing: match.missing })}`,
+    ].join("\n\n");
+    const aiRes = await callAiText(prompt);
+    const parsed = aiRes ? extractJsonBlock(aiRes.text) : null;
+    if (parsed && Array.isArray(parsed.screeningAnswers) && Array.isArray(parsed.interviewPrep)) {
+      return {
+        provider: aiRes.provider,
+        screeningAnswers: parsed.screeningAnswers.slice(0, 5).map((x) => ({ question: String(x.question || ""), answer: String(x.answer || "") })),
+        interviewPrep: parsed.interviewPrep.slice(0, 6).map((x) => String(x || "")),
+      };
+    }
+  }
+  return buildDeterministicPrep(job, profile, match);
 }
 
 export async function tailorForJob(job, { useAi = true } = {}) {
   loadEnvLocal();
   const profile = loadProfile();
   const match = scoreJobMatch(job, profile);
-  if (useAi && (process.env.OLLAMA_URL || process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY)) {
-    try {
-      const ai = await tryFreeAiDraft(job, profile, match);
-      if (ai) return { ...match, coverLetter: ai.text, provider: ai.provider };
-    } catch {
-      // Automatically fall back to deterministic $0 draft on timeout / 429 / offline
-    }
+  if (useAi && listConfiguredAiProviders().length) {
+    const ai = await tryFreeAiDraft(job, profile, match);
+    if (ai) return { ...match, coverLetter: ai.text, provider: ai.provider };
   }
   return {
     ...match,

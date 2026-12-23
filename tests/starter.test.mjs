@@ -11,7 +11,16 @@ import path from "node:path";
 import { classifyEmailOutcome } from "../scripts/gmail-sync.mjs";
 import { buildMimeEmail } from "../scripts/email-apply.mjs";
 import { daysSince } from "../scripts/copilot-helpers.mjs";
-import { scoreJobMatch, buildDeterministicDraft, buildFollowUpDraft, buildTailoredCvHtml } from "../scripts/tailor.mjs";
+import {
+  scoreJobMatch,
+  buildDeterministicDraft,
+  buildFollowUpDraft,
+  buildTailoredCvHtml,
+  listConfiguredAiProviders,
+  extractJsonBlock,
+  sanitizeTailoredJson,
+  buildDeterministicPrep,
+} from "../scripts/tailor.mjs";
 
 test("detects LinkedIn rejection token in raw HTML payload", () => {
   const res = classifyEmailOutcome(
@@ -206,4 +215,44 @@ test("buildFollowUpDraft, daysSince, and buildTailoredCvHtml work safely", () =>
   assert.doesNotMatch(html, /Sam <Taylor>/);
   assert.match(html, /forecasting/);
   assert.match(html, /Built cash-flow dashboards/);
+
+  const overridden = buildTailoredCvHtml(job, profile, null, {
+    summary: "Tailored finance summary focused on forecasting.",
+    experienceBullets: [["Rebuilt quarterly forecasting models"]],
+  });
+  assert.match(overridden, /Tailored finance summary/);
+  assert.match(overridden, /Rebuilt quarterly forecasting models/);
+});
+
+test("universal AI helpers, fallback order, and anti-hallucination guardrail work", () => {
+  const list = listConfiguredAiProviders({
+    OLLAMA_URL: "http://127.0.0.1:11434",
+    OPENAI_API_KEY: "test",
+    ANTHROPIC_API_KEY: "test",
+    OPENROUTER_API_KEY: "test",
+    GROQ_API_KEY: "test",
+    GEMINI_API_KEY: "test",
+  });
+  assert.equal(list.length, 6);
+  assert.match(list[0], /^ollama:/);
+  assert.match(list[1], /^openai:/);
+  assert.match(list[2], /^anthropic:/);
+
+  const parsed = extractJsonBlock('```json\n{"summary":"Led team cutting time by 20%","experienceBullets":[["Saved 99% of cost","Improved reporting accuracy"]]}\n```');
+  assert.ok(parsed);
+  const safe = sanitizeTailoredJson(parsed, {
+    answers: { summary: "Cut turnaround time by 20% in operations." },
+    experience: [{ role: "Analyst", company: "Co", bullets: ["Original bullet"] }],
+  });
+  assert.match(safe.summary, /20%/);
+  assert.deepEqual(safe.experienceBullets[0], ["Improved reporting accuracy"]);
+  assert.equal(safe.rejectedCount, 1);
+
+  const prep = buildDeterministicPrep(
+    { company: "Acme", title: "Project Lead", description: "Manage budgeting and stakeholders." },
+    { answers: { motivation: "Excited for {role} at {company}.", recentProjectOrAchievement: "Shipped rollout on schedule." }, preferences: { searchKeywords: ["budgeting"] } },
+  );
+  assert.equal(prep.provider, "local-deterministic");
+  assert.equal(prep.screeningAnswers.length, 3);
+  assert.match(prep.screeningAnswers[0].answer, /Project Lead at Acme/);
 });

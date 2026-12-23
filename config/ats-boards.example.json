@@ -1,0 +1,11 @@
+{
+  "_comment": "Optional public ATS boards (no login required). Copy any entries you want into config/profile.json under preferences.atsBoards, replacing with employers in your own industry.",
+  "atsBoards": [
+    { "type": "greenhouse", "slug": "canonical", "company": "Canonical" },
+    { "type": "greenhouse", "slug": "stripe", "company": "Stripe" },
+    { "type": "greenhouse", "slug": "monzo", "company": "Monzo" },
+    { "type": "ashby", "slug": "linear", "company": "Linear" },
+    { "type": "ashby", "slug": "notion", "company": "Notion" },
+    { "type": "lever", "slug": "spotify", "company": "Spotify" }
+  ]
+}

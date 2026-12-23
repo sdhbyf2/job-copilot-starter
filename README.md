@@ -25,8 +25,9 @@ Works for **any profession** (operations, finance, healthcare, design, marketing
 | Playwright browser autofill + CV upload | No | Limited | **Yes (pauses at CAPTCHAs)** |
 | Direct SMTP email apply with CV PDF attachment | No | No | **Yes (zero dependencies)** |
 | Multi-board free discovery (Remotive, Arbeitnow, Himalayas + ATS) | No | Paid | **Yes (no logins)** |
-| Keyword match score + cover letter drafts (`$0` offline or free AI) | No | Paid | **Yes (Ollama / Groq / Gemini)** |
-| Per-job tailored PDF CV generator (Playwright, no Word/Python) | No | Paid | **Yes (local, zero extra deps)** |
+| Keyword match score + cover letter drafts (`$0` offline or any AI) | No | Paid | **Yes (Ollama / OpenAI / Claude / OpenRouter / Groq / Gemini)** |
+| Per-job tailored PDF CV generator (Playwright + anti-hallucination guard) | No | Paid | **Yes (local, zero extra deps)** |
+| Screening Q&amp;A + Interview Prep per role (offline or AI) | No | Paid | **Yes** |
 | Follow-up reminders (`7d`/`14d`) + 1-click follow-up draft | No | Paid | **Yes** |
 | Response-rate **Insights** (by portal & keyword) + `Closed / On Hold` | No | Paid | **Yes** |
 | 1-click **Save Job** bookmarklet + IMAP provider presets | No | Paid | **Yes** |
