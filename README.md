@@ -138,7 +138,7 @@ Open **http://127.0.0.1:4456** in your browser. Leave the terminal running while
 
 | Tab | What You Do There |
 | --- | --- |
-| **Applied Roles** | Click KPI cards or filter pills (`Follow-Up Due`, `Awaiting Response`, `Interview`, `Assessment`, `Offer`, `Interview Lost`, `Not Selected`, `Closed / On Hold`, `Email Bounced`), draft follow-ups (`7d`/`14d`), change any status inline, click **More ▾** to view email evidence & save reasons, click **Sync Gmail Outcomes**, or **Export CSV**. |
+| **Applied Roles** | Click KPI cards or filter pills (`Follow-Up Due`, `Awaiting Response`, `Interview`, `Assessment`, `Offer`, `Interview Lost`, `Not Selected`, `Closed / On Hold`, `Email Bounced`), draft follow-ups (`7d`/`14d`), export **Calendar (`.ics`)** reminders (Google / Apple / Outlook), change any status inline, click **More ▾** to view email evidence & save reasons, click **Sync Gmail Outcomes**, or **Export CSV**. |
 | **Ready Queue** | Click **Run Discovery** to pull matching roles across **Reed UK, NHS Jobs UK, Adzuna, Custom RSS, Remotive, Arbeitnow, Himalayas, and Greenhouse/Ashby/Lever**. Click **Cover Letter & Email** (draft, **Tailored PDF CV**, **Prep & Q&A**, direct SMTP apply), **Auto-Fill in Chrome** (Playwright), or **Mark Applied**. |
 | **Insights** | View response rates and interview conversion by job board/portal and top matched keywords (`Closed / On Hold` separated from personal rejections). |
 | **Add Job** | Manually add **any** job — white-collar, blue-collar, trades, warehouse, driving, retail, hospitality, or care — with optional **Contact Email** and **Job Description** for real keyword scoring, cover letters, and tailored PDF CVs. |
@@ -198,9 +198,15 @@ Want an AI coding agent (**Antigravity**, **Cursor**, **Claude Code**, **Codex**
 - [`AGENT_SETUP_GUIDE.md`](./AGENT_SETUP_GUIDE.md) — ready-to-paste prompts for initial setup, new job boards, ATS support, Gmail/IMAP tweaks, and building your portfolio
 - [`SECURITY.md`](./SECURITY.md) — local-first security model, binding rules, and vulnerability reporting
 
-## Mobile Access & Free AI Plans (No Paid Subscription Needed)
-Want to use the tracker on your **phone** (home Wi-Fi `HOST=0.0.0.0`, Tailscale, or Android Termux) or customize the repo with **zero paid AI plan** (free tiers, local **Ollama**, and what to do if a free rate limit/`429` hits)?
-- [`MOBILE_AND_FREE_AI_GUIDE.md`](./MOBILE_AND_FREE_AI_GUIDE.md) — full step-by-step guide, fallback workflow, and security checklist
+## Free API Keys, Non-Gmail IMAP, Calendar (`.ics`) & Mobile Access
+Want step-by-step setup for:
+- **Free AI keys** (Ollama, Groq, Gemini, OpenRouter) & **paid keys** (OpenAI, Anthropic) with live `/models` discovery
+- **Free job-board API keys** (`Adzuna` global, `Reed UK`, and **Google Alerts RSS**)
+- **Non-Gmail IMAP/SMTP App Passwords** (Outlook, Yahoo, iCloud, Fastmail)
+- **Calendar reminders (`.ics`)** for Google Calendar, Apple Calendar & Outlook (zero OAuth!)
+- **Mobile access** (home Wi-Fi `HOST=0.0.0.0`, Tailscale, or Android Termux)
+
+See [`MOBILE_AND_FREE_AI_GUIDE.md`](./MOBILE_AND_FREE_AI_GUIDE.md) — full step-by-step guide, fallback workflow, and security checklist.
 
 ---
 

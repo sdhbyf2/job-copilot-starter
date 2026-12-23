@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { classifyEmailOutcome } from "../scripts/gmail-sync.mjs";
 import { buildMimeEmail } from "../scripts/email-apply.mjs";
-import { daysSince, pickAnswerForQuestion } from "../scripts/copilot-helpers.mjs";
+import { daysSince, pickAnswerForQuestion, buildCalendarEventsIcs } from "../scripts/copilot-helpers.mjs";
 import { parseReedNextData, parseNhsJobsHtml, parseRssOrAtom, extractUkCity, isUkSearch } from "../scripts/discover.mjs";
 import { runDoctor } from "../scripts/doctor.mjs";
 import {
@@ -496,4 +496,32 @@ test("runDoctor checks readiness and deprecated models without ever leaking secr
   const aiCheck = report.checks.find((c) => c.name === "AI routing");
   assert.equal(aiCheck.status, "warn");
   assert.match(aiCheck.detail, /gpt-4o-mini.*gpt-6-luna/i);
+});
+
+test("buildCalendarEventsIcs outputs valid RFC 5545 reminders with proper escaping", () => {
+  const ics = buildCalendarEventsIcs([
+    {
+      id: "cal-1",
+      company: "Northwind, Ltd; UK",
+      title: "Warehouse Lead",
+      status: "Interview",
+      location: "Birmingham, UK",
+      portal: "Reed",
+      applyUrl: "https://example.org/jobs/1",
+      outcomeReason: "Bring CSCS card\nAsk for Jane",
+    },
+    {
+      id: "cal-2",
+      company: "Riverbank",
+      title: "Finance Analyst",
+      status: "Awaiting Response",
+      appliedAt: "2026-12-10T10:00:00.000Z",
+    },
+  ]);
+  assert.match(ics, /^BEGIN:VCALENDAR\r\n/);
+  assert.match(ics, /END:VCALENDAR\r\n$/);
+  assert.match(ics, /SUMMARY:Interview: Northwind\\, Ltd\\; UK — Warehouse Lead/);
+  assert.match(ics, /DESCRIPTION:.*Bring CSCS card\\nAsk for Jane/);
+  assert.match(ics, /SUMMARY:Follow up: Riverbank — Finance Analyst/);
+  assert.doesNotMatch(ics, /undefined|null/);
 });

@@ -131,6 +131,48 @@ Nothing breaks and no job data is lost:
 
 ---
 
+## Part 4: Free Job Discovery API Keys, Non-Gmail IMAP & Calendar (.ics)
+
+### A. Free Job Discovery API Keys (Optional — Wider Local & Global Jobs)
+Remember: **Reed UK, NHS Jobs UK, Remotive, Arbeitnow, and Himalayas work with zero API keys.** Add the free keys below if you want wider coverage in any country:
+
+1. **Adzuna Free API (Global — white-collar, blue-collar, trades, retail, hospitality, care)**
+   - Register free (no credit card) at https://developer.adzuna.com/
+   - Copy your **`app_id`** and **`app_key`**.
+   - Add to `.env.local` (change `ADZUNA_COUNTRY` to `gb`, `us`, `ca`, `au`, `de`, `fr`, `in`, `nl`, `nz`, `sg`, or `za`):
+     ```env
+     ADZUNA_APP_ID=your_app_id
+     ADZUNA_APP_KEY=your_app_key
+     ADZUNA_COUNTRY=gb
+     ```
+2. **Reed UK Official Free API (Optional — falls back to zero-key public Reed search if blank)**
+   - Sign up at https://www.reed.co.uk/developers and request a free API key.
+   - Add to `.env.local`:
+     ```env
+     REED_API_KEY=your_reed_api_key
+     ```
+   - *(Local JobAgent automatically sends HTTP Basic Auth with your key and a blank password.)*
+3. **Google Alerts RSS (Free, No API Key — Any Country / Any Local Trade)**
+   - Visit https://www.google.com/alerts and create an alert like `site:indeed.co.uk forklift driver Birmingham`.
+   - Set **Deliver to → RSS feed**, copy the feed URL, and paste it into **My Profile → Custom RSS / Atom Feeds** (or `CUSTOM_RSS_FEEDS` in `.env.local`).
+
+### B. Non-Gmail IMAP & SMTP Connections (App Passwords)
+Open **Settings → Email Provider Presets (IMAP & SMTP)** to copy the exact host/port snippet for your inbox:
+- **Gmail:** Enable 2-Step Verification → https://myaccount.google.com/apppasswords → 16-char password (`imap.gmail.com:993`, `smtp.gmail.com:465`).
+- **Outlook / Hotmail:** Account Security → 2-Step Verification → App Password (`outlook.office365.com:993`, `smtp-mail.outlook.com:587`). *(Work/Microsoft 365 orgs may require admin-enabled IMAP/App Passwords.)*
+- **Yahoo Mail:** Account Security → Generate App Password (`imap.mail.yahoo.com:993`, `smtp.mail.yahoo.com:465`).
+- **iCloud Mail:** https://account.apple.com/ → Sign-In & Security → App-Specific Passwords (`imap.mail.me.com:993`, `smtp.mail.me.com:587`).
+- **Fastmail:** Settings → Privacy & Security → App Passwords (`imap.fastmail.com:993`, `smtp.fastmail.com:465`).
+- Click **Settings → Test IMAP Connection** to verify read-only before running a full sync.
+
+### C. Calendar Integration (Google Calendar, Apple Calendar & Outlook — Zero OAuth!)
+Local JobAgent generates standard **RFC 5545 `.ics` calendar files** with **no OAuth setup or API keys**:
+- **Single role:** In **Applied Roles**, click **More ▾ → Add to Calendar (.ics)** to download a reminder for an Interview, Assessment, Offer review, or 7-day Follow-Up.
+- **All active roles:** Click **Calendar (.ics)** next to **Export CSV** in **Applied Roles** to download reminders for every Interview, Assessment, Offer, and Awaiting Response application.
+- **Import:** Double-click the `.ics` file (Apple Calendar / Outlook), or in **Google Calendar** go to **Settings → Import & export → Import**.
+
+---
+
 ## Quick Checklist — Is Everything Covered?
 - [x] Runs on PC/Mac/Linux with `$0` AI cost and zero API keys
 - [x] Safe mobile access (`HOST=0.0.0.0` on home Wi-Fi or Tailscale; `127.0.0.1` default)

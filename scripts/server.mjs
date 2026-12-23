@@ -19,6 +19,7 @@ import {
   loadSentLog,
   appendSentLog,
   getMasterCvPath,
+  buildCalendarEventsIcs,
 } from "./copilot-helpers.mjs";
 import { syncEmailOutcomes } from "./gmail-sync.mjs";
 import { discoverJobs } from "./discover.mjs";
@@ -247,6 +248,7 @@ function renderApplied() {
       '<div class="box"><div class="box-t">Actions</div><div style="display:flex;gap:6px;flex-wrap:wrap">' +
         (st === 'Awaiting Response' ? '<button class="btn primary" data-followup="' + esc(j.id) + '">Draft Follow-Up</button>' : '') +
         (j.tailoredPdfFile ? '<a class="btn" href="/api/cv/' + encodeURIComponent(j.tailoredPdfFile) + '" target="_blank" rel="noopener noreferrer">Tailored PDF &#8599;</a>' : '') +
+        '<a class="btn" href="/api/calendar/' + encodeURIComponent(j.id) + '.ics">Add to Calendar (.ics)</a>' +
         '<button class="btn" data-back="' + esc(j.id) + '">Move back to Ready</button>' +
         '<button class="btn" data-del="' + esc(j.id) + '">Delete</button>' +
       '</div></div>' +
@@ -254,7 +256,7 @@ function renderApplied() {
   }).join('');
   el.innerHTML =
     '<div class="row-between"><div><h2 class="title">Applied Roles &amp; Outcome Tracker</h2><p class="sub">All your applications in one responsive table. Works for any profession.</p></div>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="btn-sync">Sync Gmail Outcomes</button><button class="btn" id="btn-csv">Export CSV</button></div></div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="btn-sync">Sync Gmail Outcomes</button><a class="btn" href="/api/calendar-all.ics">Calendar (.ics)</a><button class="btn" id="btn-csv">Export CSV</button></div></div>' +
     '<div class="kpis">' +
       [['','Total Applied',applied.length],['Awaiting Response','Awaiting',cnt['Awaiting Response']],['__followup','Follow-Up Due (7d+)',followUpCnt],['Interview','Interview',cnt.Interview],['Assessment','Assessment',cnt.Assessment],['__closed','Rejected / Closed',cnt['Not Selected']+cnt['Closed / On Hold']+cnt['Email Bounced']]]
       .map(([k,l,v]) => '<button class="kpi' + (state.statusFilter===k?' active':'') + '" data-sf="' + esc(k) + '"><div class="kpi-l">' + esc(l) + '</div><div class="kpi-v">' + v + '</div></button>').join('') +
@@ -971,6 +973,23 @@ const server = http.createServer(async (req, res) => {
       "Access-Control-Allow-Headers": "Content-Type",
     });
     res.end();
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/api/calendar-all.ics") {
+    const jobs = loadTracker().filter((j) => ["Interview", "Assessment", "Offer", "Awaiting Response"].includes(j.status) || (j.appliedAt && j.status === "Applied"));
+    const ics = buildCalendarEventsIcs(jobs);
+    res.writeHead(200, { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="local-jobagent-reminders.ics"' });
+    res.end(ics);
+    return;
+  }
+  if (req.method === "GET" && url.pathname.startsWith("/api/calendar/") && url.pathname.endsWith(".ics")) {
+    const id = decodeURIComponent(url.pathname.slice("/api/calendar/".length, -4));
+    const job = loadTracker().find((j) => j.id === id);
+    if (!job) { res.writeHead(404); res.end("Job not found"); return; }
+    const safeSlug = String(job.company || "job").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || "job";
+    const ics = buildCalendarEventsIcs([job]);
+    res.writeHead(200, { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": `attachment; filename="${safeSlug}-reminder.ics"` });
+    res.end(ics);
     return;
   }
   if (req.method === "GET" && url.pathname.startsWith("/api/cv/")) {
