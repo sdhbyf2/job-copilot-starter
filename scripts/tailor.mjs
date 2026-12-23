@@ -9,6 +9,9 @@ import { loadEnvLocal, loadProfile } from "./copilot-helpers.mjs";
 const __filename = fileURLToPath(import.meta.url);
 
 const STOP_WORDS = new Set([
+  "and", "are", "but", "can", "day", "for", "get", "has", "her", "him", "his", "how",
+  "its", "new", "not", "now", "our", "out", "own", "per", "see", "the", "too", "two",
+  "use", "via", "way", "who", "why", "yet", "you", "all", "also", "any", "been",
   "about", "above", "after", "again", "against", "being", "below", "between", "could",
   "during", "every", "first", "found", "great", "having", "including", "large", "learn",
   "level", "looking", "making", "other", "people", "please", "position", "product", "range",

@@ -10,9 +10,9 @@
 
 Works for **any profession** (operations, finance, healthcare, design, marketing, engineering, sales, education, and more). No Docker. No cloud database. No mandatory paid AI subscription. **Everything stays on your machine.**
 
-![Job Copilot Starter — Desktop Applied Roles & Outcome Tracker](./docs/preview-desktop.png)
+![Job Copilot Starter — Live Walkthrough (fictional sample data)](./docs/demo.gif)
 
-*(Shown with fictional sample data — zero personal data is bundled in this repository.)*
+*(Animated walkthrough shown with fictional sample data — zero personal data is bundled in this repository. Static previews: [Desktop](./docs/preview-desktop.png) · [Mobile](./docs/preview-mobile.png).)*
 
 ---
 
