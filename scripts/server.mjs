@@ -37,7 +37,7 @@ function renderAppHtml() {
   .nav-btn { background:transparent; color:var(--muted); border:1px solid transparent; border-radius:6px; padding:6px 10px; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; flex-shrink:0; }
   .nav-btn:hover { color:var(--text); background:#17211e; }
   .nav-btn.active { background:var(--accent); color:#0b0f0e; }
-  .container { max-width:1480px; margin:0 auto; padding:20px; }
+  .container { max-width:100%; width:100%; margin:0 auto; padding:16px 20px 36px; }
   .panel { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; }
   .title { margin:0 0 4px; font-size:17px; color:var(--accent); }
   .sub { margin:0 0 14px; font-size:12.5px; color:var(--muted); }
@@ -53,10 +53,12 @@ function renderAppHtml() {
   .kpi-l { font-size:11px; color:var(--muted); font-weight:600; }
   .kpi-v { font-size:22px; font-weight:800; margin-top:4px; font-variant-numeric:tabular-nums; }
   .kpi-s { font-size:10.5px; color:var(--muted); margin-top:3px; line-height:1.3; }
-  .toolbar { display:flex; flex-wrap:wrap; gap:10px; padding:12px; background:var(--panel); border:1px solid var(--border); border-radius:10px; margin-bottom:12px; }
+  .toolbar { display:flex; flex-wrap:nowrap; align-items:center; gap:8px; padding:10px 12px; background:var(--panel); border:1px solid var(--border); border-radius:10px; margin-bottom:12px; }
+  .toolbar select { flex:0 0 auto; width:auto; max-width:200px; }
+  .toolbar-meta { flex:0 0 auto; font-size:11.5px; color:var(--muted); white-space:nowrap; }
   input, select, textarea { background:#0b0f0e; color:var(--text); border:1px solid var(--border); border-radius:7px; padding:8px 10px; font-size:12.5px; font-family:inherit; }
   input:focus, select:focus, textarea:focus { outline:none; border-color:var(--accent); }
-  .search { flex:1 1 240px; min-width:180px; }
+  .search { flex:1 1 240px; min-width:160px; width:auto; }
   .pills { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
   .pill { background:var(--panel); color:var(--muted); border:1px solid var(--border); border-radius:999px; padding:5px 11px; font-size:11.5px; font-weight:600; cursor:pointer; }
   .pill.active { background:var(--accent); color:#0b0f0e; border-color:var(--accent); }
@@ -89,6 +91,9 @@ function renderAppHtml() {
     .brand { font-size:12px; margin-right:2px; }
     .kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .drawer-grid, .form-grid { grid-template-columns:1fr; }
+    .toolbar { flex-wrap:wrap; }
+    .toolbar select { flex:1 1 140px; max-width:none; }
+    .toolbar-meta { flex-basis:100%; }
     .table-wrap { border:none; background:transparent; }
     table, thead, tbody, tr, td { display:block; width:100% !important; }
     thead { display:none; }
@@ -116,7 +121,7 @@ function renderAppHtml() {
 </div>
 <script>
 const APPLIED = ['Awaiting Response','Interview','Assessment','Offer','Interview Lost','Not Selected','Email Bounced'];
-let state = { jobs: [], profile: {}, tab: 'applied', statusFilter: '', q: '', sort: 'newest', expanded: {} };
+let state = { jobs: [], profile: {}, tab: 'applied', statusFilter: '', q: '', sort: 'newest', qSearch: '', qPortal: '', expanded: {} };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm = j => APPLIED.includes(j.status) ? j.status : (j.status === 'Applied' ? 'Awaiting Response' : j.status);
 
@@ -203,14 +208,33 @@ function renderApplied() {
 }
 function renderQueue() {
   const el = document.getElementById('tab-queue');
-  const q = state.jobs.filter(j => j.status === 'Ready to Apply');
-  el.innerHTML = '<div class="row-between"><div><h2 class="title">Ready Queue (' + q.length + ')</h2><p class="sub">Jobs discovered from your config/profile.json keywords or added manually.</p></div>' +
+  const allReady = state.jobs.filter(j => j.status === 'Ready to Apply');
+  const portals = Array.from(new Set(allReady.map(j => String(j.portal || 'Portal').trim()))).sort();
+  const q = allReady.filter(j => {
+    if (state.qPortal && String(j.portal || 'Portal').trim() !== state.qPortal) return false;
+    if (state.qSearch && ![j.company, j.title, j.location, j.portal].join(' ').toLowerCase().includes(state.qSearch.toLowerCase())) return false;
+    return true;
+  });
+  el.innerHTML = '<div class="row-between"><div><h2 class="title">Ready Queue (' + allReady.length + ')</h2><p class="sub">Jobs discovered from your config/profile.json keywords or added manually.</p></div>' +
     '<button class="btn solid" id="btn-disc">Run Discovery</button></div>' +
+    '<div class="toolbar">' +
+      '<input class="search" id="q-search" placeholder="Search company, role, location, or portal..." value="' + esc(state.qSearch) + '"/>' +
+      '<select id="q-portal"><option value="">All Portals</option>' + portals.map(p => '<option value="' + esc(p) + '"' + (p === state.qPortal ? ' selected' : '') + '>' + esc(p) + '</option>').join('') + '</select>' +
+      '<span class="toolbar-meta">' + q.length + ' ready</span>' +
+    '</div>' +
     '<div class="table-wrap"><table><thead><tr><th style="width:45%">Company &middot; Role</th><th style="width:25%">Location &middot; Portal</th><th style="width:30%">Actions</th></tr></thead><tbody>' +
-    (q.map(j => '<tr class="ar-row"><td class="lead"><strong>' + esc(j.company) + '</strong><span class="sep">&middot;</span><a class="link" href="' + esc(j.applyUrl) + '" target="_blank">' + esc(j.title) + ' &#8599;</a></td>' +
+    (q.map(j => '<tr class="ar-row"><td class="lead"><strong>' + esc(j.company) + '</strong><span class="sep">&middot;</span><a class="link" href="' + esc(j.applyUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(j.title) + ' &#8599;</a></td>' +
       '<td data-label="Location">' + esc(j.location || '-') + ' &middot; ' + esc(j.portal || 'Portal') + '</td>' +
-      '<td data-label="Actions"><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn primary" data-fill="' + esc(j.id) + '">Auto-Fill in Chrome</button> <button class="btn" data-mark="' + esc(j.id) + '">Mark Applied</button> <button class="btn" data-del="' + esc(j.id) + '">Delete</button></div></td></tr>').join('') || '<tr><td colspan="3" style="text-align:center;color:var(--muted);padding:24px">No roles waiting. Set your keywords in My Profile and click Run Discovery, or use Add Job.</td></tr>') +
+      '<td data-label="Actions"><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn primary" data-fill="' + esc(j.id) + '">Auto-Fill in Chrome</button> <button class="btn" data-mark="' + esc(j.id) + '">Mark Applied</button> <button class="btn" data-del="' + esc(j.id) + '">Delete</button></div></td></tr>').join('') || '<tr><td colspan="3" style="text-align:center;color:var(--muted);padding:24px">No roles matching your filter. Set your keywords in My Profile and click Run Discovery, or use Add Job.</td></tr>') +
     '</tbody></table></div>';
+  el.querySelector('#q-search').oninput = e => {
+    const pos = e.target.selectionStart;
+    state.qSearch = e.target.value;
+    renderQueue();
+    const again = document.getElementById('q-search');
+    if (again) { again.focus(); if (pos != null) again.setSelectionRange(pos, pos); }
+  };
+  el.querySelector('#q-portal').onchange = e => { state.qPortal = e.target.value; renderQueue(); };
   el.querySelector('#btn-disc').onclick = async e => {
     e.target.textContent = 'Discovering...';
     const r = await post('/api/discover', {});

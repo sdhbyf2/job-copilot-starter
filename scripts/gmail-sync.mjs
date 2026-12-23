@@ -51,7 +51,8 @@ function stripHtmlLocal(html = "") {
 
 function extractBodyText(raw = "") {
   const s = String(raw || "");
-  const parts = s.split(/--[A-Za-z0-9'()+_,\-./:=? ]{6,}/);
+  // Split only on real MIME boundaries followed by headers, not "----" text dividers
+  const parts = s.split(/(?:^|\r?\n)--[A-Za-z0-9'()+_,\-./:=?]{6,}(?:--)?\r?\n(?=(?:Content-|MIME-))/i);
   let chosen = s;
   let isBase64 = false;
   let isQp = false;
@@ -226,14 +227,81 @@ function hasWholePhrase(text = "", phrase = "") {
   return new RegExp(`(?<![a-z0-9])${escapeRe(clean)}(?![a-z0-9])`, "i").test(text);
 }
 
-export function classifyEmailOutcome(subject = "", body = "", from = "") {
+function parseLinkedInAppSubject(subject = "") {
+  const s = String(subject || "").replace(/\s+/g, " ").trim();
+  const m = s.match(/^(?:re:\s*)?(?:your\s+)?application\s+to\s+(.+?)\s+at\s+(.+?)$/i);
+  if (!m) return null;
+  return { title: m[1].trim(), company: m[2].trim() };
+}
+
+function titleTokens(title = "") {
+  const stop = new Set([
+    "and", "the", "for", "with", "from", "that", "this", "into", "over", "per",
+    "days", "day", "week", "uk", "us", "remote", "hybrid", "onsite", "equity",
+    "visa", "sponsorship", "relocation", "start", "startup", "series", "base",
+    "bonus", "salary", "new", "urgent", "contract", "perm", "permanent",
+  ]);
+  return String(title || "")
+    .toLowerCase()
+    .replace(/full[\s-]+stack/g, "fullstack")
+    .replace(/front[\s-]+end/g, "frontend")
+    .replace(/back[\s-]+end/g, "backend")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 && !stop.has(w) && !/^\d+k?$/.test(w));
+}
+
+function isStrongLinkedInTitleMatch(emailTitle = "", jobTitle = "") {
+  const eRaw = String(emailTitle || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const jRaw = String(jobTitle || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  if (!eRaw || !jRaw) return false;
+  if (eRaw === jRaw) return true;
+  if (eRaw.length >= 10 && (jRaw.includes(eRaw) || eRaw.includes(jRaw))) {
+    const eSenior = /\b(?:senior|sr|staff|principal|lead)\b/.test(eRaw);
+    const jSenior = /\b(?:senior|sr|staff|principal|lead)\b/.test(jRaw);
+    const eMid = /\b(?:mid|junior|jr)\b/.test(eRaw);
+    const jMid = /\b(?:mid|junior|jr)\b/.test(jRaw);
+    if ((eMid && jSenior) || (eSenior && jMid)) return false;
+    if (eRaw === jRaw.slice(0, eRaw.length)) return true;
+  }
+  const eTok = titleTokens(emailTitle);
+  const jTok = titleTokens(jobTitle);
+  if (!eTok.length || !jTok.length) return false;
+  const eSet = new Set(eTok);
+  const jSet = new Set(jTok);
+  const genericRole = new Set(["manager", "specialist", "engineer", "developer", "analyst", "associate", "senior", "staff", "lead", "mid", "junior", "principal"]);
+  const eSpec = [...eSet].filter((t) => !genericRole.has(t));
+  const jSpec = [...jSet].filter((t) => !genericRole.has(t));
+  if (eSpec.length > 0 && jSpec.length > 0 && !eSpec.some((t) => jSet.has(t))) return false;
+  const common = [...eSet].filter((t) => jSet.has(t));
+  return common.length / Math.min(eSet.size, jSet.size) >= 0.75 && common.length >= Math.min(2, eSet.size);
+}
+
+export function classifyEmailOutcome(subject = "", body = "", from = "", rawPayload = "") {
   const text = `${subject}\n${body}`;
   const subj = String(subject || "");
+  const fromLower = String(from || "").toLowerCase();
+  const raw = String(rawPayload || "");
   if (/job alert|jobs you might|recommended jobs|new jobs matching|newsletter|receipt for|invoice from|security alert|verification code|one-time password|sign-in attempt|password reset/i.test(subj)) {
     return { kind: "ignore", reason: "" };
   }
   if (/mailer-daemon|postmaster|delivery status notification|undeliverable|address not found/i.test(`${from} ${subj}`)) {
     return { kind: "Bounce", reason: `Email bounced / undeliverable (${subj.slice(0, 120)})` };
+  }
+  // LinkedIn hides application rejection outcomes inside tracking URL tokens in HTML
+  if (fromLower.includes("linkedin.com")) {
+    if (/email_jobs_application_rejected(?:_\d+)?/i.test(raw) || /email_jobs_application_rejected(?:_\d+)?/i.test(body)) {
+      const li = parseLinkedInAppSubject(subj);
+      return {
+        kind: "Not Selected",
+        reason: li
+          ? `LinkedIn update: application for "${li.title}" was not selected`
+          : "LinkedIn update: application was not selected to move forward",
+      };
+    }
+    if (/email_jobs_application_viewed(?:_\d+)?/i.test(raw)) {
+      return { kind: "Confirmation", reason: "Application viewed on LinkedIn — awaiting recruiter response" };
+    }
   }
   const pickSentence = (re) => {
     for (const s of String(body || "").split(/(?<=[.!?])\s+|\s*\|\s*/)) {
@@ -247,38 +315,41 @@ export function classifyEmailOutcome(subject = "", body = "", from = "") {
   }
   if (
     /\b(?:thank(?:s| you) for applying|application (?:has been |was )?(?:received|submitted)|we have received your application|application confirmation|we've received your application|successfully applied)\b/i.test(text) &&
-    !/\bregret to inform|not be moving forward|will not be progressing|decided not to proceed|decided not to move forward|decided not to take your application|not shortlisted|unable to shortlist|position has been filled|role has been filled|pursuing other candidates|other candidates who are a closer match|unsuccessful|not interested|unable to sponsor|not able to sponsor|unfortunately\b/i.test(text)
+    !/\bregret to inform|not be moving forward|will not be progressing|won't be proceeding|wont be proceeding|not be advancing|will not be advancing|decided not to proceed|decided not to move forward|decided not to take your application|decided to move forward with other|resume was not selected|not selected for the next stage|not an ideal fit|isn't an ideal fit|not shortlisted|unable to shortlist|position has been filled|role has been filled|pursuing other candidates|other candidates who are a closer match|unsuccessful|not interested|unable to sponsor|not able to sponsor|unfortunately\b/i.test(text)
   ) {
     return { kind: "Confirmation", reason: "Application received — awaiting recruiter response" };
   }
   const isRej =
-    /\bunfortunately\b|\bregret to inform\b|\bnot be moving forward\b|\bwill not be progressing\b|\bnot progressing\b|\bdecided not to proceed\b|\bdecided not to move forward\b|\bdecided not to take your application\b|\bunsuccessful\b|\bnot selected\b|\bother candidates\b|\bmore closely match\b|\bcloser match\b|\bposition has been filled\b|\brole has been filled\b|\bpursuing other candidates\b|\bwon't be moving forward\b|\bno longer moving forward\b|\bunable to offer you\b|\bnot taking your application further\b|\bwe are unable to progress\b|\bcannot proceed\b|\bnot a match at this time\b|\bunable to provide sponsorship\b|\bnot able to sponsor\b|\bnot shortlisted\b|\bunable to shortlist\b/i.test(text);
+    /\bunfortunately\b|\bregret to inform\b|\bnot be moving forward\b|\bwill not be progressing\b|\bnot progressing\b|\bwon't be proceeding\b|\bwont be proceeding\b|\bnot be advancing\b|\bwill not be advancing\b|\bdecided not to proceed\b|\bdecided not to move forward\b|\bdecided not to take your application\b|\bdecided to move forward with other\b|\bunsuccessful\b|\bnot selected\b|\bresume was not selected\b|\bnot selected for the next stage\b|\bnot an ideal fit\b|\bisn't an ideal fit\b|\bother candidates\b|\bmore closely match\b|\bcloser match\b|\bposition has been filled\b|\brole has been filled\b|\bpursuing other candidates\b|\bwon't be moving forward\b|\bwont be moving forward\b|\bno longer moving forward\b|\bunable to offer you\b|\bnot taking your application further\b|\bwe are unable to progress\b|\bcannot proceed\b|\bnot a match at this time\b|\bunable to provide sponsorship\b|\bnot able to sponsor\b|\bnot shortlisted\b|\bunable to shortlist\b/i.test(text);
   if (isRej && !/\bunable to (?:personally )?(?:speak|reply|respond|reach out) (?:with|to) every\b|\bif you (?:have|do) not hear(?:d)? back\b/i.test(text)) {
     const postInterview =
       /\bafter (?:our |your |the )?(?:interview|call|chat|conversation|speaking with|meeting)\b|\bfollowing (?:our |your |the )?(?:interview|call|chat|conversation|technical|final)\b|\bthank(?:s| you) for (?:taking the time to )?(?:speaking|meeting|interviewing|chatting)\b|\binterview feedback\b/i.test(text);
-    const reason = pickSentence(/unfortunately|regret|not moving forward|not progressing|other candidates|sponsorship|more closely|filled|feedback|unsuccessful|shortlist|unable to/i) || subj.slice(0, 140);
+    const reason = pickSentence(/unfortunately|regret|not moving forward|not progressing|won't be proceeding|wont be proceeding|not advancing|not selected|not an ideal fit|isn't an ideal fit|other candidates|sponsorship|more closely|filled|feedback|unsuccessful|shortlist|unable to/i) || subj.slice(0, 140);
     return { kind: postInterview ? "Interview Lost" : "Not Selected", reason: reason.slice(0, 220) };
   }
   if (/\b(?:interview invitation|invite you to (?:an |a )?(?:interview|call|chat)|schedule (?:your |an |a )?(?:interview|call|chat|meeting)|interview (?:is |has been )?(?:scheduled|confirmed)|screening call|intro(?:ductory)? call|technical interview|hiring manager (?:call|interview)|calendly\.com|google meet|zoom\.us\/j\/|teams\.microsoft\.com|like to arrange a call)\b/i.test(text) && !/\bthank(?:s| you) for applying\b/i.test(subj)) {
     return { kind: "Interview", reason: pickSentence(/interview|schedule|call|meeting|invite|calendly|zoom|teams/i) || subj.slice(0, 140) };
   }
-  if (/\b(?:hackerrank|codility|codesignal|take[-\s]?home|technical assessment|coding challenge|online assessment|skills assessment|complete an assessment|ai interview)\b/i.test(text) && !/\bthank(?:s| you) for applying\b/i.test(subj)) {
+  if (/\b(?:hackerrank|codility|codesignal|take[-\s]?home|technical assessment|cognitive assessment|coding challenge|online assessment|skills assessment|complete an assessment|ai interview)\b/i.test(text) && !/\bthank(?:s| you) for applying\b/i.test(subj)) {
     return { kind: "Assessment", reason: pickSentence(/assessment|challenge|take[-\s]?home|test|interview/i) || subj.slice(0, 140) };
   }
   return { kind: "ignore", reason: "" };
 }
 
-function matchEmailToJobs(msg, appliedJobs, sentByJobId, isBounce = false) {
+function matchEmailToJobs(msg, allJobs, sentByJobId, isBounce = false) {
   const fromLower = msg.from.toLowerCase();
   const fromDomain = extractDomain(fromLower);
   const subjLower = msg.subject.toLowerCase();
   const bodyLower = msg.body.toLowerCase();
   const hay = `${fromLower} ${subjLower} ${bodyLower}`;
+  const li = fromLower.includes("linkedin.com") ? parseLinkedInAppSubject(msg.subject) : null;
   let best = null;
   let bestScore = 0;
 
-  for (const job of appliedJobs) {
+  for (const job of allJobs) {
     const sent = sentByJobId.get(job.id);
+    const isAppliedRow = APPLIED_STATUSES.includes(job.status) || Boolean(job.appliedAt) || Boolean(sent);
+    if (!isAppliedRow && !li) continue;
     const sentTo = String(sent?.to || "").toLowerCase();
     const sentEmailAddr = sentTo.includes("@") ? sentTo.trim() : "";
     const sentToDomain = extractDomain(sentTo);
@@ -287,6 +358,20 @@ function matchEmailToJobs(msg, appliedJobs, sentByJobId, isBounce = false) {
       if (sentEmailAddr && hay.includes(sentEmailAddr)) {
         if (120 > bestScore) { bestScore = 120; best = job; }
       }
+      continue;
+    }
+    // Structured LinkedIn emails require exact company AND compatible title (avoids cross-role overwrites)
+    if (li) {
+      if (job.status === "Archived") continue;
+      const liComp = li.company.toLowerCase().trim();
+      const jobComp = String(job.company || "").toLowerCase().trim();
+      const exactComp =
+        jobComp === liComp ||
+        (liComp.length >= 3 && (hasWholePhrase(jobComp, liComp) || hasWholePhrase(liComp, jobComp))) ||
+        (normalizeCompany(jobComp).length >= 4 && normalizeCompany(jobComp) === normalizeCompany(liComp));
+      if (!exactComp || !isStrongLinkedInTitleMatch(li.title, job.title || "")) continue;
+      const sc = 110 + (isAppliedRow ? 15 : 0) + (jobComp === liComp ? 10 : 0);
+      if (sc > bestScore) { bestScore = sc; best = job; }
       continue;
     }
     let score = 0;
@@ -350,11 +435,15 @@ export async function syncEmailOutcomes({ dryRun = false, sinceDate } = {}) {
     }
     const candidates = headers.filter((h) => /application|applied|interview|assessment|offer|candidate|recruiting|talent|hiring|careers|unfortunately|update|status|thank you|thanks for|greenhouse|ashby|lever|workday|pinpoint|dover|undeliverable|delivery status|mailer-daemon|postmaster/i.test(`${h.from} ${h.subject}`));
     const bodyMap = new Map();
-    for (let i = 0; i < candidates.length; i += 25) {
-      const batch = candidates.slice(i, i + 25).map((x) => x.uid).join(",");
+    const rawMap = new Map();
+    for (let i = 0; i < candidates.length; i += 20) {
+      const batch = candidates.slice(i, i + 20).map((x) => x.uid).join(",");
       try {
-        const res = await client.cmd(`UID FETCH ${batch} (UID BODY.PEEK[TEXT]<0.4500>)`);
-        for (const blk of parseImapBlocks(res)) bodyMap.set(blk.uid, extractBodyText(blk.payload));
+        const res = await client.cmd(`UID FETCH ${batch} (UID BODY.PEEK[TEXT]<0.16000>)`);
+        for (const blk of parseImapBlocks(res)) {
+          rawMap.set(blk.uid, blk.payload || "");
+          bodyMap.set(blk.uid, extractBodyText(blk.payload));
+        }
       } catch {}
     }
 
@@ -365,12 +454,13 @@ export async function syncEmailOutcomes({ dryRun = false, sinceDate } = {}) {
       subject: h.subject || "",
       dateIso: (() => { const d = new Date(h.date || ""); return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString(); })(),
       body: bodyMap.get(h.uid) || "",
+      raw: rawMap.get(h.uid) || "",
     })).sort((a, b) => new Date(a.dateIso) - new Date(b.dateIso));
 
     for (const msg of msgs) {
-      const cls = classifyEmailOutcome(msg.subject, msg.body, msg.from);
+      const cls = classifyEmailOutcome(msg.subject, msg.body, msg.from, msg.raw);
       if (cls.kind === "ignore") continue;
-      const match = matchEmailToJobs(msg, appliedJobs, sentByJobId, cls.kind === "Bounce");
+      const match = matchEmailToJobs(msg, jobs, sentByJobId, cls.kind === "Bounce");
       if (!match) continue;
       const finalKind = cls.kind === "Bounce" ? "Email Bounced" : cls.kind;
       const prev = bestByJobId.get(match.job.id);
@@ -381,8 +471,21 @@ export async function syncEmailOutcomes({ dryRun = false, sinceDate } = {}) {
 
     const summaryCounts = { "Awaiting Response": 0, Interview: 0, Assessment: 0, Offer: 0, "Interview Lost": 0, "Not Selected": 0, "Email Bounced": 0 };
     for (const j of jobs) {
-      if (!(APPLIED_STATUSES.includes(j.status) || Boolean(j.appliedAt) || sentByJobId.has(j.id))) continue;
       const ev = bestByJobId.get(j.id);
+      const isApplied = APPLIED_STATUSES.includes(j.status) || Boolean(j.appliedAt) || sentByJobId.has(j.id);
+      if (!isApplied) {
+        if (ev && ev.kind !== "Confirmation" && j.status !== "Archived") {
+          j.status = ev.kind;
+          if (!j.appliedAt) j.appliedAt = ev.dateIso;
+          j.outcomeReason = ev.reason;
+          j.outcomeEmailFrom = ev.from;
+          j.outcomeEmailSubject = ev.subject;
+          j.outcomeEmailDate = ev.dateIso;
+          j.outcomeEmailSnippet = ev.snippet;
+          summaryCounts[ev.kind] = (summaryCounts[ev.kind] || 0) + 1;
+        }
+        continue;
+      }
       if (ev && ev.kind !== "Confirmation") {
         j.status = ev.kind;
         j.outcomeReason = ev.reason;
