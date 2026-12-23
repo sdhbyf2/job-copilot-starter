@@ -11,6 +11,7 @@ import path from "node:path";
 import { classifyEmailOutcome } from "../scripts/gmail-sync.mjs";
 import { buildMimeEmail } from "../scripts/email-apply.mjs";
 import { daysSince, pickAnswerForQuestion } from "../scripts/copilot-helpers.mjs";
+import { parseReedNextData, parseNhsJobsHtml, parseRssOrAtom, extractUkCity, isUkSearch } from "../scripts/discover.mjs";
 import {
   scoreJobMatch,
   buildDeterministicDraft,
@@ -410,4 +411,57 @@ test("supports blue-collar, entry-level service, and white-collar roles without 
   assert.match(pickAnswerForQuestion("What shifts are you available to work?", job, blueCollar), /weekend shifts/);
   assert.match(pickAnswerForQuestion("Expected hourly pay rate?", job, blueCollar), /14\.50\/hr/);
   assert.match(pickAnswerForQuestion("Do you have the right to work?", job, blueCollar), /Full right to work/);
+});
+
+test("discovers local blue-collar, trades, hospitality, retail, and care jobs via Reed, NHS Jobs, and RSS parsers", () => {
+  assert.equal(extractUkCity("Birmingham, UK"), "Birmingham");
+  assert.equal(extractUkCity("Remote United Kingdom"), "");
+  assert.equal(isUkSearch("London, UK", {}), true);
+  assert.equal(isUkSearch("Austin, TX, USA", {}), false);
+
+  const reedHtml = `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
+    props: {
+      pageProps: {
+        searchResults: {
+          jobs: [{
+            profileName: "Midlands Depot Ltd",
+            url: "/jobs/warehouse-operative/57640961",
+            jobDetail: {
+              jobId: 57640961,
+              jobTitle: "Warehouse Operative",
+              displayLocationName: "Birmingham",
+              salaryFrom: 28500,
+              salaryTo: 30000,
+              dateCreated: "2026-12-20T09:00:00Z",
+              jobDescriptionSnippet: "Picking, packing, forklift licence preferred.",
+            },
+          }],
+        },
+      },
+    },
+  })}</script>`;
+  const reed = parseReedNextData(reedHtml, "Birmingham");
+  assert.equal(reed.length, 1);
+  assert.equal(reed[0].portal, "Reed");
+  assert.equal(reed[0].company, "Midlands Depot Ltd");
+  assert.equal(reed[0].applyUrl, "https://www.reed.co.uk/jobs/warehouse-operative/57640961");
+  assert.equal(reed[0].salary, "28500 - 30000");
+
+  const nhsHtml = `<li data-test="search-result">
+    <a href="/candidate/jobadvert/L0121-26-1053?keyword=care" data-test="search-result-job-title">Care Assistant</a>
+    <div data-test="search-result-location"><h3>University Hospitals Trust</h3>Birmingham B9 5SS</div>
+    <li data-test="search-result-salary">Salary: £25,000 a year</li>
+  </li>`;
+  const nhs = parseNhsJobsHtml(nhsHtml, "Birmingham");
+  assert.equal(nhs.length, 1);
+  assert.equal(nhs[0].portal, "NHS Jobs");
+  assert.equal(nhs[0].title, "Care Assistant");
+  assert.equal(nhs[0].company, "University Hospitals Trust");
+  assert.equal(nhs[0].applyUrl, "https://www.jobs.nhs.uk/candidate/jobadvert/L0121-26-1053");
+
+  const rssXml = `<rss><channel><item><title>Electrician - Sparky Trades Ltd</title><link>https://example.org/jobs/elec-1</link><description>CSCS required, van provided.</description><pubDate>Tue, 22 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>`;
+  const rss = parseRssOrAtom(rssXml, "alerts.example", "Manchester");
+  assert.equal(rss.length, 1);
+  assert.equal(rss[0].company, "Sparky Trades Ltd");
+  assert.equal(rss[0].applyUrl, "https://example.org/jobs/elec-1");
 });

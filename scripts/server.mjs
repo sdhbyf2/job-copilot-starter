@@ -316,7 +316,13 @@ function renderQueue() {
   el.querySelector('#btn-disc').onclick = async e => {
     e.target.textContent = 'Discovering...';
     const r = await post('/api/discover', {});
-    alert(r.ok ? 'Added ' + r.addedCount + ' new role(s).' : (r.error || 'Discovery failed'));
+    e.target.textContent = 'Run Discovery';
+    if (r.ok) {
+      const src = (r.sources || []).map(s => s.error ? (s.source + ': err') : (s.source + ': ' + s.found)).join('\\n');
+      alert('Added ' + r.addedCount + ' new role(s) from ' + (r.scannedCount || 0) + ' scanned.\\n\\n' + src);
+    } else {
+      alert(r.error || 'Discovery failed');
+    }
     load();
   };
 }
@@ -364,6 +370,7 @@ function renderProfile() {
       ['Upload Filename', cv.uploadFilename || 'Not set'],
       ['Search Keywords', (pref.searchKeywords || []).join(', ') || 'Not set', true],
       ['Exclude Keywords', (pref.excludeKeywords || []).join(', ') || 'None', true],
+      ['Custom RSS / Atom Feeds', (pref.rssFeeds || []).join(', ') || 'None', true],
       ['Personal Summary', ans.summary || 'Not set', true],
       ['Motivation Template', ans.motivation || 'Not set', true],
       ['Recent Project / Achievement', ans.recentProjectOrAchievement || 'Not set', true],
@@ -401,6 +408,7 @@ function renderProfile() {
       '<div class="field" style="grid-column:1/-1"><label>Right to Work / Visa Note</label><input name="workAuthorizationNote" placeholder="e.g. Full right to work in the UK" value="' + esc(pref.workAuthorizationNote||'') + '"/></div>' +
       '<div class="field" style="grid-column:1/-1"><label>Search Keywords (comma-separated, any field/role)</label><input name="searchKeywords" value="' + esc((pref.searchKeywords||[]).join(', ')) + '"/></div>' +
       '<div class="field" style="grid-column:1/-1"><label>Exclude Keywords (comma-separated)</label><input name="excludeKeywords" value="' + esc((pref.excludeKeywords||[]).join(', ')) + '"/></div>' +
+      '<div class="field" style="grid-column:1/-1"><label>Custom RSS / Atom Feeds (optional, comma-separated URLs — e.g. Google Alerts RSS for local jobs)</label><input name="rssFeeds" placeholder="https://www.google.com/alerts/feeds/..." value="' + esc((pref.rssFeeds||[]).join(', ')) + '"/></div>' +
       '<div class="field" style="grid-column:1/-1"><label>Personal Summary (used on open-ended text fields)</label><textarea rows="3" name="summary">' + esc(ans.summary||'') + '</textarea></div>' +
       '<div class="field" style="grid-column:1/-1"><label>Motivation Template (supports {company} and {role})</label><textarea rows="2" name="motivation">' + esc(ans.motivation||'') + '</textarea></div>' +
       '<div class="field" style="grid-column:1/-1"><label>Recent Project / Achievement</label><textarea rows="3" name="recentProjectOrAchievement">' + esc(ans.recentProjectOrAchievement||'') + '</textarea></div>' +
@@ -1102,6 +1110,7 @@ const server = http.createServer(async (req, res) => {
       workAuthorizationNote: b.workAuthorizationNote ?? cur.preferences?.workAuthorizationNote,
       searchKeywords: String(b.searchKeywords || "").split(",").map((x) => x.trim()).filter(Boolean),
       excludeKeywords: String(b.excludeKeywords || "").split(",").map((x) => x.trim()).filter(Boolean),
+      rssFeeds: String(b.rssFeeds || "").split(",").map((x) => x.trim()).filter((x) => /^https?:\/\//i.test(x)),
     };
     cur.answers = {
       ...(cur.answers || {}),

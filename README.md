@@ -24,7 +24,7 @@ Works for **any profession** (operations, finance, healthcare, design, marketing
 | Automatic Gmail/LinkedIn IMAP sync (rejections, interviews, bounces) | No | Paid | **Yes (zero dependencies)** |
 | Playwright browser autofill + CV upload | No | Limited | **Yes (pauses at CAPTCHAs)** |
 | Direct SMTP email apply with CV PDF attachment | No | No | **Yes (zero dependencies)** |
-| Multi-board free discovery (Remotive, Arbeitnow, Himalayas + ATS) | No | Paid | **Yes (no logins)** |
+| Multi-board discovery (Reed UK, NHS Jobs, Adzuna, RSS, Remotive, Arbeitnow, Himalayas + ATS) | No | Paid | **Yes (white-collar, blue-collar, trades & care)** |
 | Keyword match score + cover letter drafts (`$0` offline or any AI) | No | Paid | **Yes (Ollama / OpenAI / Claude / OpenRouter / Groq / Gemini)** |
 | Deprecation-proof AI routing (`fast`/`strong` tiers, live `/models`, warnings) | No | No | **Yes (1-click swap, `404`/`429` cooldown, `Test AI Routing`)** |
 | Per-job tailored PDF CV generator (Playwright + anti-hallucination guard) | No | Paid | **Yes (local, zero extra deps)** |
