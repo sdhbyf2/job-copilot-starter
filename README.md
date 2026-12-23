@@ -137,10 +137,17 @@ Open **http://127.0.0.1:4456** in your browser. Leave the terminal running while
 
 | Tab | What You Do There |
 | --- | --- |
-| **Applied Roles** | Click KPI cards or filter pills (`Awaiting Response`, `Interview`, `Assessment`, `Offer`, `Interview Lost`, `Not Selected`, `Email Bounced`), change any status inline, click **More ▾** to view email evidence & save interview/rejection reasons, click **Sync Gmail Outcomes**, or **Export CSV**. |
-| **Ready Queue** | Click **Run Discovery** to pull fresh LinkedIn listings matching `config/profile.json`, then click **Auto-Fill in Chrome** (opens Playwright Chrome, uploads your CV, fills your profile & answers, pauses at CAPTCHAs/logins) or **Mark Applied**. |
-| **Add Job** | Manually add any job from any website or profession (Company, Role, Location, Portal, URL). |
-| **My Profile** | Update your name, contact info, search keywords, excluded keywords, and written answers right in the browser (saves to `config/profile.json`). |
+| **Applied Roles** | Click KPI cards or filter pills (`Follow-Up Due`, `Awaiting Response`, `Interview`, `Assessment`, `Offer`, `Interview Lost`, `Not Selected`, `Closed / On Hold`, `Email Bounced`), draft follow-ups (`7d`/`14d`), change any status inline, click **More ▾** to view email evidence & save reasons, click **Sync Gmail Outcomes**, or **Export CSV**. |
+| **Ready Queue** | Click **Run Discovery** to pull matching roles across **Reed UK, NHS Jobs UK, Adzuna, Custom RSS, Remotive, Arbeitnow, Himalayas, and Greenhouse/Ashby/Lever**. Click **Cover Letter & Email** (draft, **Tailored PDF CV**, **Prep & Q&A**, direct SMTP apply), **Auto-Fill in Chrome** (Playwright), or **Mark Applied**. |
+| **Insights** | View response rates and interview conversion by job board/portal and top matched keywords (`Closed / On Hold` separated from personal rejections). |
+| **Add Job** | Manually add **any** job — white-collar, blue-collar, trades, warehouse, driving, retail, hospitality, or care — with optional **Contact Email** and **Job Description** for real keyword scoring, cover letters, and tailored PDF CVs. |
+| **My Profile** | View-first summary → **Edit Profile** for contact info, **Licences / Certifications** (`CSCS`, Forklift, Driving, DBS, Food Hygiene, SIA, First Aid), **Shift / Availability**, **Right to Work**, search/exclude keywords, optional **Custom RSS / Atom Feeds**, and written answers. |
+| **Settings** | Read-only `.env.local` status, **Test IMAP Connection**, IMAP/SMTP presets (Gmail/Outlook/Yahoo/iCloud/Fastmail), **Save Job** bookmarklet, and **AI Routing & Per-Task Model Selection** (`Edit AI Routing`, `Refresh Models`, `Test AI Routing`, deprecation warnings + 1-click swap). |
+
+### Blue-Collar, Trades, Service & Local Jobs Quick Start
+1. In **My Profile → Edit Profile**, set `Search Location` to your city (e.g. `Birmingham, UK`), enter role keywords (e.g. `forklift, warehouse, picking, packing, shifts`), and fill **Licences / Certifications** & **Shift / Availability**.
+2. Click **Run Discovery** — **Reed UK** and **NHS Jobs UK** run immediately with **zero API keys** (add free `ADZUNA_APP_ID` / `ADZUNA_APP_KEY` for any country, or paste **Google Alerts RSS** URLs into **Custom RSS / Atom Feeds**).
+3. For local ads (Indeed, Gumtree, shop windows), use **Add Job** (or the **Save Job** bookmarklet) and paste the description & contact email — scoring, drafts, tailored PDF CVs, direct email apply, and inbox sync all work cleanly.
 
 ### First-Time Login for LinkedIn / Job Portals
 The first time you click **Auto-Fill in Chrome**, Playwright opens a dedicated local Chrome window whose session cookies are stored inside `local_storage_records/browser_profile/`. Sign in once to LinkedIn (or any job portal) inside that window — future runs stay signed in automatically.
@@ -152,9 +159,12 @@ The first time you click **Auto-Fill in Chrome**, Playwright opens a dedicated l
 | Command | Description |
 | --- | --- |
 | `npm start` | Start the local dashboard on `http://127.0.0.1:4456` |
-| `npm run discover` | Pull fresh LinkedIn listings matching `config/profile.json` |
-| `npm run sync-emails` | Scan Gmail IMAP and update application outcome statuses |
-| `npm run sync-emails:dry` | Preview Gmail matches without modifying your tracker |
+| `npm test` | Run the automated unit test suite (`14 / 14` checks) |
+| `npm run discover` | Pull fresh local & remote jobs across Reed UK, NHS Jobs, Adzuna, RSS, Remotive, Arbeitnow, Himalayas & ATS boards |
+| `npm run tailor` | Test offline/AI match scoring & cover letter drafting from the CLI |
+| `npm run email-apply` | Send a direct SMTP application email with PDF CV attached |
+| `npm run sync-emails` | Scan IMAP and update application outcome statuses |
+| `npm run sync-emails:dry` | Preview IMAP matches without modifying your tracker |
 
 ---
 
@@ -188,8 +198,8 @@ Want to use the tracker on your **phone** (home Wi-Fi `HOST=0.0.0.0`, Tailscale,
 ---
 
 ## Privacy & Safety
-- All personal data lives strictly in `.env.local`, `cv/`, and `local_storage_records/` — all ignored by `.gitignore`.
-- Never commit `.env.local`, `local_storage_records/browser_profile/`, or populated `job_applications.json`.
+- All personal data lives strictly in `.env.local`, `config/ai-preferences.json`, `cv/`, and `local_storage_records/` — all ignored by `.gitignore`.
+- Never commit `.env.local`, `config/ai-preferences.json`, `local_storage_records/browser_profile/`, or populated `job_applications.json`.
 - Playwright autofill never solves or bypasses CAPTCHAs or login gates.
 
 ## Contributing & Support

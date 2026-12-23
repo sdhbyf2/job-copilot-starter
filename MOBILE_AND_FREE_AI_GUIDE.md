@@ -66,39 +66,50 @@ Everything in `scripts/` uses plain Node.js and Playwright. You do **not** need 
 | **Ollama (local offline models)** | Free forever | **Zero API limits** (uses your RAM/GPU) | Unlimited private coding & writing — e.g. `ollama pull qwen2.5-coder:7b` or `llama3.2` with VS Code **Continue** / **Aider** |
 | **Web Chat Free Tiers** (Gemini, ChatGPT, Claude) | Free | Rolling message cap | Copy-pasting files or prompts from `AGENT_SETUP_GUIDE.md` & `PORTFOLIO_BUILD_GUIDE.md` |
 
-### 3. Step-by-Step Free Account Setup (Built Into `scripts/tailor.mjs`)
-Free-tier enhancement is **already built in** — `scripts/tailor.mjs` tries providers in order and automatically falls back to a **\$0 offline deterministic draft** on timeout, missing key, or HTTP `429` rate limits:
+### 3. Universal AI Routing, Live Models & Free Setup (Built Into `scripts/tailor.mjs`)
+Multi-provider AI enhancement is **already built in** — supporting **6 providers** (`ollama`, `openai`, `anthropic`, `openrouter`, `groq`, `gemini`). You control the exact fallback order (`AI_PROVIDER_ORDER`), **`fast` vs. `strong` per-task model tiers** (`coverLetter` = `fast`, `cv` = `strong`, `prep` = `strong`), and live model selection inside **Settings → Edit AI Routing**.
+
+On **HTTP `429`**, **HTTP `404` (retired/deprecated model)**, auth errors (`401`/`403`), or timeouts, Local JobAgent cools down the failing model (`60m` for `401`/`403`/`404`, `Retry-After` or `60s` for `429`), displays a subtle amber **Provider failover** note inside the modal, tries the next configured provider, and finally falls back to the **\$0 offline deterministic engine**.
 
 1. **Option 1 — Local Ollama (Best Privacy, Unlimited, Offline)**
-   - Install from https://ollama.com/
-   - Pull a lightweight model in your terminal:
+   - Install from https://ollama.com/ and pull a lightweight model:
      ```bash
      ollama pull llama3.2
      ```
    - Add to `.env.local`:
      ```env
      OLLAMA_URL=http://127.0.0.1:11434
-     OLLAMA_MODEL=llama3.2
+     OLLAMA_MODEL_FAST=llama3.2
+     OLLAMA_MODEL_STRONG=qwen2.5-coder:7b
      ```
 2. **Option 2 — Groq Free Tier (Fast Cloud Fallback)**
    - Create a free account at https://console.groq.com/ and generate an API key.
-   - Check active free-tier text models at https://console.groq.com/docs/models (older Llama IDs may be enterprise-only; `openai/gpt-oss-20b` is a common free-tier default).
+   - Check active free-tier text models at https://console.groq.com/docs/models (older Llama IDs may be enterprise-only; current defaults are `openai/gpt-oss-20b` fast / `openai/gpt-oss-120b` strong).
    - Add to `.env.local`:
      ```env
      GROQ_API_KEY=gsk_your_key_here
-     GROQ_MODEL=openai/gpt-oss-20b
      ```
 3. **Option 3 — Google AI Studio / Gemini Free Tier (No Credit Card Required)**
    - Sign in at https://aistudio.google.com/ and click **Get API key** (no billing card needed for free-tier Flash models).
-   - Check the current Flash / Flash-Lite model ID in the AI Studio dropdown (Google rotates model versions periodically; e.g. `gemini-3.8-flash`).
+   - Current defaults verified Dec 2026: `gemini-3.5-flash-lite` (fast) / `gemini-3.8-flash` (strong).
    - Add to `.env.local`:
      ```env
      GEMINI_API_KEY=your_key_here
-     GEMINI_MODEL=gemini-3.8-flash
      ```
    - **Privacy note:** On Google AI Studio's free tier, prompts may be used to improve Google products — avoid pasting confidential info or passwords.
-4. **Option 4 — Zero AI Forever**
-   - Leave all three keys blank. `scripts/tailor.mjs` still computes keyword match scores (`40–98%`), matched/missing keyword chips, and clean first-person cover-letter drafts purely from your `config/profile.json` — and attaches your Master CV PDF from `cv/`.
+4. **Option 4 — OpenRouter (`:free` or paid models)**
+   - Add `OPENROUTER_API_KEY=sk-or-...` to `.env.local` (default: `meta-llama/llama-3.3-70b-instruct:free`; preset includes `openai/gpt-6-luna`).
+5. **Option 5 — Paid OpenAI or Anthropic Claude (Optional)**
+   - OpenAI (`OPENAI_API_KEY`): current defaults `gpt-6-luna` (fast) / `gpt-6.2-sol` (strong), preset `gpt-6.1-terra`. *(Older `gpt-4o-mini` / `gpt-4o` are flagged for shutdown on Jan 14, 2027 — Settings shows a 1-click swap warning!)*
+   - Anthropic (`ANTHROPIC_API_KEY`): current defaults `claude-haiku-5-5` (fast) / `claude-sonnet-5-5` (strong), preset `claude-sonnet-4-6`. *(Older `claude-3-5-haiku-latest` and `claude-sonnet-4-20250514` are retired and flagged automatically.)*
+6. **Option 6 — Zero AI Forever**
+   - Leave **all AI keys blank**. `scripts/tailor.mjs` still computes keyword match scores (`40–98%`), matched/missing keyword chips, clean first-person cover letters, tailored PDF CVs, and Interview Prep & Q&A purely from `config/profile.json`.
+
+### Keeping Models From Going Stale (Built Into Settings)
+- Click **Settings → Refresh Models** to query each configured provider's live `/models` endpoint server-side (your API keys never leave Node.js) and populate dropdowns with models active on your account today.
+- Any deprecated or missing model triggers an amber warning banner with a 1-click **`Use <replacement>`** button.
+- Click **Settings → Test AI Routing** to ping each configured provider and inspect latency, status, and warnings before batch work.
+- Optional custom order in `.env.local`: `AI_PROVIDER_ORDER=groq,gemini,openrouter,ollama` (or edit visually in **Settings → Edit AI Routing**, saved to gitignored `config/ai-preferences.json`).
 
 *(Never commit `.env.local` or paste API keys into chat, code, or screenshots.)*
 
@@ -125,7 +136,7 @@ Nothing breaks and no job data is lost:
 - [x] Safe mobile access (`HOST=0.0.0.0` on home Wi-Fi or Tailscale; `127.0.0.1` default)
 - [x] Responsive mobile card UI verified at `390px` with zero horizontal overflow
 - [x] Android Termux option documented for tracker/discovery/Gmail sync
-- [x] Free cloud + unlimited local (Ollama) AI options documented
-- [x] Clear recovery plan when free AI rate limits / `429` errors hit
-- [x] Privacy guardrails (`.env.local`, `cv/`, `local_storage_records/` git-ignored)
+- [x] Free cloud + paid + unlimited local (Ollama) AI options with live `/models` & deprecation warnings
+- [x] Clear recovery plan when free AI rate limits (`429`) or retired models (`404`) hit
+- [x] Privacy guardrails (`.env.local`, `config/ai-preferences.json`, `cv/`, `local_storage_records/` git-ignored)
 - [x] Separate no-chatbot portfolio guide included (`PORTFOLIO_BUILD_GUIDE.md`)

@@ -11,11 +11,13 @@ Thank you for helping improve this open-source, local-first job tracker!
 ## Local checks before opening a PR
 ```bash
 npm test
+node --check scripts/copilot-helpers.mjs
 node --check scripts/server.mjs
 node --check scripts/gmail-sync.mjs
 node --check scripts/email-apply.mjs
 node --check scripts/tailor.mjs
 node --check scripts/discover.mjs
+node --check scripts/playwright-apply.mjs
 ```
 
 ## Ideas welcome

@@ -9,7 +9,7 @@ This repository includes [`AGENTS.md`](./AGENTS.md) so AI coding agents (**Antig
 
 ## Step 2: Copy-Paste Prompts
 
-### A. Initial Personalization (Start Here)
+### A. Initial Personalization — White-Collar or Remote (Start Here)
 ```text
 Read AGENTS.md and README.md first. Help me configure this repo for my job search:
 - My target role(s): [e.g. Financial Analyst, Product Designer, Nurse, Operations Lead]
@@ -20,14 +20,30 @@ Read AGENTS.md and README.md first. Help me configure this repo for my job searc
 - Work authorization / notice period / salary expectation: [your details]
 
 Update config/profile.json with my answers (ask me before guessing any fact),
-help me create .env.local without printing any password, and run syntax checks.
+help me create .env.local without printing any password, and run npm test + syntax checks.
 ```
 
-### B. Add New Job Boards or Filters
+### A2. Initial Personalization — Blue-Collar, Trades, Retail, Hospitality & Care
 ```text
-Read AGENTS.md. Add [Job Board Name, e.g. Reed / Arbeitnow / Greenhouse / Lever]
-to scripts/discover.mjs using my config/profile.json keywords and location.
-Deduplicate by company + title + URL, keep zero hardcoded role names, and run a test.
+Read AGENTS.md and README.md first. Configure this repo for local / shift-based jobs:
+- Target role(s): [e.g. Forklift Driver, Warehouse Operative, Electrician, Barista, Care Assistant]
+- City / location: [e.g. Birmingham, UK]
+- Keywords: [e.g. forklift, counterbalance, warehouse, picking, packing, shifts]
+- Licences / certifications: [e.g. CSCS Green Card, Forklift Licence, Full UK Driving Licence, DBS, Food Hygiene]
+- Availability / shifts: [e.g. Days, nights, weekends, immediate start]
+- Hourly pay / right to work: [e.g. £14.50/hr, full right to work]
+- Optional RSS / Google Alerts feeds for local ads: [URLs if any]
+
+Update config/profile.json (never guess facts or leave placeholder text),
+explain optional ADZUNA_APP_ID / REED_API_KEY in .env.local, and run npm test.
+```
+
+### B. Add New Job Boards, ATS Feeds, or Local RSS
+```text
+Read AGENTS.md. Add [Job Board Name, e.g. a local trade board / Greenhouse slug / RSS feed]
+to scripts/discover.mjs (or config/profile.json rssFeeds / atsBoards) using my
+keywords and location. Deduplicate by company + title, keep zero hardcoded role names,
+preserve round-robin balancing across sources, and add a unit test in tests/starter.test.mjs.
 ```
 
 ### C. Improve Playwright Autofill for a Specific Portal
@@ -56,6 +72,7 @@ tailored to my profession using my real details, then verify desktop and mobile.
 
 ## Safety Checklist When Working With an Agent
 - Never paste your Gmail App Password or API keys directly into chat — type them into `.env.local` yourself.
-- Confirm `.env.local`, `cv/`, and `local_storage_records/` stay git-ignored before pushing any fork to GitHub.
+- Confirm `.env.local`, `config/ai-preferences.json`, `cv/`, and `local_storage_records/` stay git-ignored before pushing any fork to GitHub.
+- After adding or changing any AI API key, open **Settings → Refresh Models** (loads live models available to your key) and **Test AI Routing** to catch retired (`HTTP 404`) or rate-limited (`HTTP 429`) models immediately.
 - Always review answers the agent plans to submit on real job portals or recruiter emails.
 - Working with **no paid AI plan**, on **mobile**, or hit a free-tier usage limit (`429`)? See [`MOBILE_AND_FREE_AI_GUIDE.md`](./MOBILE_AND_FREE_AI_GUIDE.md).

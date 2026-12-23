@@ -208,6 +208,8 @@ function parseImapBlocks(raw = "") {
 const GENERIC_DOMAINS = new Set([
   "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com",
   "linkedin.com", "indeed.com", "reed.co.uk", "totaljobs.com", "cv-library.co.uk",
+  "cwjobs.co.uk", "caterer.com", "monster.co.uk", "gumtree.com", "jooble.org",
+  "jobs.nhs.uk", "trac.jobs", "adzuna.co.uk", "adzuna.com",
   "glassdoor.com", "ziprecruiter.com", "wellfound.com",
   "greenhouse.io", "ashbyhq.com", "lever.co", "workable.com", "workablemail.com",
   "myworkday.com", "smartrecruiters.com", "bamboohr.com", "teamtailor.com",
@@ -451,7 +453,7 @@ export async function syncEmailOutcomes({ dryRun = false, sinceDate } = {}) {
         }
       } catch {}
     }
-    const candidates = headers.filter((h) => /application|applied|interview|assessment|offer|candidate|candidacy|recruiting|talent|hiring|careers|unfortunately|update|status|thank you|thanks for|linkedin|indeed|reed|totaljobs|cv-library|glassdoor|ziprecruiter|wellfound|greenhouse|ashby|lever|workday|workable|smartrecruiters|bamboohr|teamtailor|pinpoint|dover|icims|jobvite|recruitee|breezy|ceipal|successfactors|taleo|rippling|jazzhr|comeet|broadbean|undeliverable|delivery status|mailer-daemon|postmaster|leider|absage|malheureusement|lamentablemente|helaas|infelizmente/i.test(`${h.from} ${h.subject}`));
+    const candidates = headers.filter((h) => /application|applied|interview|assessment|offer|candidate|candidacy|recruiting|talent|hiring|careers|unfortunately|update|status|thank you|thanks for|linkedin|indeed|reed|totaljobs|cv-library|cwjobs|caterer|gumtree|jooble|adzuna|monster|nhs\.uk|trac\.jobs|glassdoor|ziprecruiter|wellfound|greenhouse|ashby|lever|workday|workable|smartrecruiters|bamboohr|teamtailor|pinpoint|dover|icims|jobvite|recruitee|breezy|ceipal|successfactors|taleo|rippling|jazzhr|comeet|broadbean|undeliverable|delivery status|mailer-daemon|postmaster|leider|absage|malheureusement|lamentablemente|helaas|infelizmente/i.test(`${h.from} ${h.subject}`));
     const bodyMap = new Map();
     const rawMap = new Map();
     for (let i = 0; i < candidates.length; i += 20) {
