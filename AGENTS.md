@@ -33,6 +33,25 @@ You are helping a user customize and operate **Local JobAgent**, a local-first, 
 6. **Keep secret keys strictly server-side.** Browser endpoints may return key presence booleans and model IDs, never raw tokens or App Passwords.
 7. **Keep changes minimal and verified.** After editing any `.mjs` file, run `npm test`, `node --check <file>`, and verify rendered inline JS + affected UI before finishing.
 
+## Role-Category Setup Guide (All Job Types)
+Never hardcode role names in `scripts/` — configure `config/profile.json` and sources based on the user's category:
+
+| Job Category | Best Discovery Sources | Key `config/profile.json` Fields to Ask For |
+| --- | --- | --- |
+| **Tech, Product, Data & Design** | Remotive, Himalayas, Arbeitnow, Reed, Adzuna, `atsBoards` (Greenhouse/Ashby/Lever) | `links.github`, `links.portfolio`, `searchKeywords`, `workAuthorizationNote` |
+| **Corporate, Finance, HR, Legal & Admin** | Reed UK, Adzuna, `atsBoards`, Arbeitnow | `certifications` (ACCA/CIPD/Solicitor), `salaryExpectation`, `noticePeriod` |
+| **Sales, Marketing & Customer Success** | Reed UK, Adzuna, Remotive, Himalayas, `atsBoards` | `recentProjectOrAchievement`, `stakeholderExample`, `links.linkedin` |
+| **Warehouse, Logistics & Manufacturing** | Reed UK, Adzuna, Custom RSS, Add Job / Extension | `certifications` (Forklift/Counterbalance/Reach), `availability` (shifts/nights), `noticePeriod` |
+| **Driving, Delivery & Transport** | Reed UK, Adzuna, NHS Jobs (patient transport), Custom RSS | `certifications` (Full licence/HGV/CPC/ADR), `availability`, `city`/`postcode` |
+| **Skilled Trades & Construction** | Reed UK, Adzuna, NHS Jobs (maintenance/estates), Custom RSS | `certifications` (CSCS/Gas Safe/NICEIC/CPCS/IPAF), `city`, `availability` |
+| **Retail, Hospitality, Barista & Food** | Reed UK, Adzuna, NHS Jobs (catering), Extension / Add Job | `certifications` (Food Hygiene/Alcohol licence), `availability` (weekends/part-time), `salaryExpectation` (hourly) |
+| **Cleaning, Facilities & Security** | Reed UK, NHS Jobs (domestic/porter), Adzuna, Custom RSS | `certifications` (SIA/DBS/First Aid/COSHH), `availability` (shifts), `city` |
+| **Healthcare, Clinical & Care** | NHS Jobs UK, Reed UK, Adzuna, Custom RSS | `certifications` (NMC/GMC/HCPC/DBS/Care Cert), `availability`, `workAuthorizationNote` |
+| **Education, Childcare & Social Work** | Reed UK, Adzuna, Custom RSS (council/school feeds) | `certifications` (QTS/PGCE/DBS/NVQ), `availability`, `city` |
+| **Public Sector, Council & Charity** | NHS Jobs UK, Reed UK, Adzuna, Custom RSS (council/charity feeds) | `answers` (structured competency examples), `workAuthorizationNote`, `noticePeriod` |
+| **Students, Interns, Grads & Apprentices** | Reed UK, Adzuna, `atsBoards`, Custom RSS | **Remove `"Intern"` from `excludeKeywords`** if seeking internships; set `availability` & `education` |
+| **Freelance, Contract & Gig** | Remotive, Himalayas, Reed UK, Adzuna, Extension / Add Job | `salaryExpectation` (day/hourly rate), `noticePeriod` (`Immediate`), `links.portfolio` |
+
 ## Common User Requests & Where to Edit
 - **Personalize for a new profession (white-collar, blue-collar, trades, service, care):** Update `config/profile.json` (`searchKeywords`, `excludeKeywords`, `searchLocation`, `certifications`, `availability`, `workAuthorizationNote`, `targetRoles`, `answers`). Do not hardcode role names inside `scripts/`.
 - **Add a new job board / API / RSS source:** Add a parser/fetcher in `scripts/discover.mjs` normalizing into (`id`, `company`, `title`, `location`, `portal`, `status`, `applyUrl`, `postedAt`, `createdAt`, `matchScore`, `description`).
