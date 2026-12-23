@@ -295,8 +295,9 @@ export function detectActionNeeded(subject = "", body = "", from = "") {
   const subj = String(subject || "");
   const txt = `${subj}\n${String(body || "")}`;
   const fromLower = String(from || "").toLowerCase();
-  if (/no[-\s]?reply.*linkedin\.com/i.test(fromLower)) return null;
+  if (/(?:no[-\s]?reply|groups-noreply).*linkedin\.com/i.test(fromLower)) return null;
   if (/\b(?:no\s+action\s+(?:is\s+)?(?:required|needed)|no\s+need\s+to\s+reply|please\s+do\s+not\s+reply\s+to\s+this|automated\s+confirmation)\b/i.test(txt)) return null;
+  if (/\b(?:well\s+done,\s+you\s+have\s+completed|thanks?\s+for\s+completing|thank\s+you\s+for\s+completing|you\s+have\s+completed\s+(?:the|your)|successfully\s+completed)\b/i.test(txt) && !/\b(?:please\s+complete|step\s*2|next\s+(?:is\s+a\s+)?(?:step|short)|invited\s+to)\b/i.test(txt)) return null;
   if (/\b(?:unfortunately|regret\s+to\s+inform|not\s+selected|not\s+moving\s+forward|not\s+progressing|won't\s+be\s+proceeding|position\s+has\s+been\s+filled|on\s+hold|delivery\s+status\s+notification)\b/i.test(txt)) return null;
 
   const pickLine = (re) => txt.split(/(?<=[.!?])\s+|\r?\n/).map((s) => s.replace(/\s+/g, " ").trim()).find((s) => re.test(s) && s.length > 8 && s.length < 240) || subj.slice(0, 140);
@@ -319,7 +320,7 @@ export function detectActionNeeded(subject = "", body = "", from = "") {
       deadline,
     };
   }
-  if (/\b(?:please\s+(?:reply|respond|confirm|let\s+us\s+know|send\s+(?:over|us)|complete|provide|share)|could\s+you\s+(?:please\s+)?(?:confirm|share|send|reply|let\s+us\s+know|answer)|can\s+you\s+confirm|awaiting\s+your\s+(?:reply|response)|answer\s+a\s+few\s+questions|confirm\s+your\s+(?:right\s+to\s+work|salary|notice\s+period|interest|availability)|before\s+we\s+can\s+(?:proceed|progress|submit))\b/i.test(txt)) {
+  if (/\b(?:please\s+(?:reply|respond|confirm|let\s+us\s+know|send\s+(?:over|us)|complete|provide|share)|could\s+you\s+(?:please\s+)?(?:confirm|share|send|reply|let\s+us\s+know|answer)|can\s+you\s+confirm|awaiting\s+your\s+(?:reply|response)|answer\s+a\s+few\s+questions|confirm\s+your\s+(?:right\s+to\s+work|salary|notice\s+period|interest|availability)|before\s+we\s+can\s+(?:proceed|progress|submit))\b/i.test(txt) && !/\b(?:reasonable\s+adjustments|accommodations?\s+during\s+the\s+process)\b/i.test(txt)) {
     return {
       actionNeeded: true,
       actionType: "reply",
@@ -335,6 +336,9 @@ export function classifyEmailOutcome(subject = "", body = "", from = "", rawPayl
   const subj = String(subject || "");
   const fromLower = String(from || "").toLowerCase();
   const raw = String(rawPayload || "");
+  if (/groups-noreply@linkedin\.com|jobalerts-noreply@linkedin\.com|messages-noreply@linkedin\.com/i.test(fromLower)) {
+    return { kind: "ignore", reason: "LinkedIn newsletter" };
+  }
   if (/job alert|jobs you might|recommended jobs|new jobs matching|newsletter|receipt for|invoice from|security alert|verification code|one-time password|sign-in attempt|password reset/i.test(subj)) {
     return { kind: "ignore", reason: "" };
   }

@@ -667,4 +667,7 @@ test("detectActionNeeded flags assessments, scheduling, and reply requests while
   assert.equal(detectActionNeeded("Thank you for applying", "No action required — we will be in touch if shortlisted.", "noreply@example.org"), null);
   assert.equal(detectActionNeeded("Application update", "Unfortunately we won't be proceeding with your application.", "talent@example.org"), null);
   assert.equal(detectActionNeeded("Your application was viewed", "Please view your update.", "jobs-noreply@linkedin.com"), null);
+  assert.equal(detectActionNeeded("Well done, you have completed FirstMind", "Thanks for completing the FirstMind assessment.", "insights@firstmind.com"), null);
+  assert.equal(detectActionNeeded("Thank you for applying", "Please let us know if you require any reasonable adjustments during the process.", "hr@example.org"), null);
+  assert.equal(classifyEmailOutcome("Don't miss AI conversations", "Join the group discussion", "LinkedIn <groups-noreply@linkedin.com>").kind, "ignore");
 });
