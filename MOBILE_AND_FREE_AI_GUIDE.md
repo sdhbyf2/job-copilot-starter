@@ -1,6 +1,6 @@
 # Running on Mobile & Using Free AI Plans (Zero Budget Guide)
 
-Good news first: **Job Copilot Starter itself requires ZERO paid AI plans, ZERO API keys, and ZERO subscriptions.** Job discovery, the responsive Applied Roles tracker, Gmail IMAP outcome sync, CSV export, and Playwright autofill all work permanently for **$0**.
+Good news first: **Local JobAgent itself requires ZERO paid AI plans, ZERO API keys, and ZERO subscriptions.** Job discovery, the responsive Applied Roles tracker, Gmail IMAP outcome sync, CSV export, and Playwright autofill all work permanently for **$0**.
 
 ---
 
@@ -38,8 +38,8 @@ Install **[Tailscale](https://tailscale.com/)** (free personal plan) on both you
 You can run the tracker, discovery, and Gmail sync directly on Android using **Termux** (install from F-Droid):
 ```bash
 pkg install nodejs-lts git
-git clone https://github.com/sdhbyf2/job-copilot-starter.git
-cd job-copilot-starter
+git clone https://github.com/sdhbyf2/local-jobagent.git
+cd local-jobagent
 npm install --omit=optional
 npm start
 ```

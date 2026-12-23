@@ -1,10 +1,12 @@
 /**
- * Job Copilot Starter — https://github.com/sdhbyf2/job-copilot-starter
+ * Local JobAgent — https://github.com/sdhbyf2/local-jobagent
  * @author @sdhbyf2
  * @license MIT
  */
+import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadEnvLocal, loadProfile } from "./copilot-helpers.mjs";
+import { TAILORED_DIR, ensureDirs, loadEnvLocal, loadProfile, normalizeCompany } from "./copilot-helpers.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 
@@ -165,6 +167,140 @@ async function tryFreeAiDraft(job, profile, match) {
   }
 
   return null;
+}
+
+export function buildFollowUpDraft(job = {}, profile = loadProfile()) {
+  const company = job.company || "your team";
+  const role = job.title || "this role";
+  const name = profile.fullName && !/YOUR FULL NAME/i.test(profile.fullName) ? profile.fullName : "Candidate";
+  const applied = job.appliedAt ? new Date(job.appliedAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "recently";
+  const links = [profile?.links?.linkedin, profile?.links?.portfolio, profile?.links?.github].filter(Boolean).join(" | ");
+  return [
+    `Hi ${company} Hiring Team,`,
+    ``,
+    `I hope you're doing well. I wanted to follow up briefly on my application for the ${role} position submitted on ${applied}.`,
+    ``,
+    `I remain very interested in joining ${company} and would love to hear if there are any updates on next steps or if I can share any additional information.`,
+    links ? `\nLinks: ${links}` : "",
+    ``,
+    `Thank you again for your time.`,
+    `Best regards,`,
+    name,
+    [profile.email, profile.phone].filter((x) => x && !/example\.com|000000/.test(x)).join(" · "),
+  ].filter((l, i, arr) => l !== "" || (i > 0 && arr[i - 1] !== "")).join("\n").trim();
+}
+
+function escHtml(s = "") {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+export function buildTailoredCvHtml(job = {}, profile = loadProfile(), match = null) {
+  const info = match || scoreJobMatch(job, profile);
+  const name = profile.fullName && !/YOUR FULL NAME/i.test(profile.fullName) ? profile.fullName : "Your Name";
+  const contact = [
+    profile.location || [profile.city, profile.country].filter(Boolean).join(", "),
+    profile.email && !/example\.com/i.test(profile.email) ? profile.email : "",
+    profile.phone && !/000000/.test(profile.phone) ? profile.phone : "",
+  ].filter(Boolean).map(escHtml).join(" &middot; ");
+  const links = [
+    profile?.links?.linkedin && !/your-handle/i.test(profile.links.linkedin) ? profile.links.linkedin : "",
+    profile?.links?.portfolio || "",
+    profile?.links?.github || "",
+  ].filter(Boolean).map((u) => `<a href="${escHtml(u)}">${escHtml(u.replace(/^https?:\/\//, ""))}</a>`).join(" &middot; ");
+
+  const summary = String(profile?.answers?.summary || "").trim();
+  const targetRole = String(job.title || (profile?.preferences?.targetRoles || [])[0] || "").trim();
+  const kwList = [...new Set([...info.matched, ...(profile?.preferences?.searchKeywords || []).filter((k) => !/replace with/i.test(k))])].slice(0, 14);
+  const expList = Array.isArray(profile.experience) ? profile.experience : [];
+  const edu = profile?.preferences?.education || {};
+  const highlights = [
+    profile?.answers?.recentProjectOrAchievement,
+    profile?.answers?.stakeholderExample,
+  ].filter((x) => x && !/^describe /i.test(x));
+
+  const expHtml = expList.length
+    ? `<section><h2>Experience</h2>${expList.map((e) => {
+        const bullets = Array.isArray(e.bullets) ? e.bullets : [];
+        return `<div class="item"><div class="item-head"><strong>${escHtml(e.role || e.title || "")}${e.company ? " &mdash; " + escHtml(e.company) : ""}</strong><span>${escHtml(e.dates || "")}</span></div>${e.location ? `<div class="sub">${escHtml(e.location)}</div>` : ""}${bullets.length ? `<ul>${bullets.map((b) => `<li>${escHtml(b)}</li>`).join("")}</ul>` : ""}</div>`;
+      }).join("")}</section>`
+    : "";
+
+  const highlightsHtml = highlights.length
+    ? `<section><h2>Selected Highlights</h2><ul>${highlights.map((h) => `<li>${escHtml(h)}</li>`).join("")}</ul></section>`
+    : "";
+
+  const eduHtml = (edu.university || edu.degree)
+    ? `<section><h2>Education</h2><div class="item-head"><strong>${escHtml(edu.degree || "")}${edu.university ? " &mdash; " + escHtml(edu.university) : ""}</strong><span>${escHtml(edu.graduationYear || "")}</span></div></section>`
+    : "";
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>${escHtml(name)} - ${escHtml(targetRole || "CV")}</title>
+<style>
+  @page { size: A4; margin: 16mm 16mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Arial, Helvetica, sans-serif; color: #1a1f1c; line-height: 1.45; font-size: 10.2pt; }
+  header { border-bottom: 2px solid #2b3a34; padding-bottom: 10px; margin-bottom: 14px; }
+  h1 { margin: 0; font-size: 20pt; letter-spacing: 0.01em; color: #111815; }
+  .target { font-size: 11pt; font-weight: 600; color: #4a5d54; margin-top: 2px; }
+  .contact, .links { font-size: 9pt; color: #44504b; margin-top: 4px; }
+  .links a { color: #2b5b47; text-decoration: none; }
+  section { margin-bottom: 13px; }
+  h2 { font-size: 10pt; text-transform: uppercase; letter-spacing: 0.08em; color: #2b3a34; border-bottom: 1px solid #d4dcd8; padding-bottom: 3px; margin: 0 0 7px; }
+  p { margin: 0; }
+  .tags { font-size: 9.5pt; color: #24302c; }
+  .item { margin-bottom: 9px; }
+  .item-head { display: flex; justify-content: space-between; gap: 12px; font-size: 10pt; }
+  .item-head span { color: #52615b; font-size: 9pt; white-space: nowrap; }
+  .sub { font-size: 9pt; color: #52615b; margin: 1px 0 3px; }
+  ul { margin: 4px 0 0 16px; padding: 0; }
+  li { margin-bottom: 3px; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>${escHtml(name)}</h1>
+    ${targetRole ? `<div class="target">${escHtml(targetRole)}${job.company ? ` &middot; Tailored for ${escHtml(job.company)}` : ""}</div>` : ""}
+    ${contact ? `<div class="contact">${contact}</div>` : ""}
+    ${links ? `<div class="links">${links}</div>` : ""}
+  </header>
+  ${summary && !/^write a /i.test(summary) ? `<section><h2>Summary</h2><p>${escHtml(summary)}</p></section>` : ""}
+  ${kwList.length ? `<section><h2>Relevant Skills &amp; Keywords</h2><p class="tags">${kwList.map(escHtml).join(" &middot; ")}</p></section>` : ""}
+  ${expHtml}
+  ${highlightsHtml}
+  ${eduHtml}
+</body>
+</html>`;
+}
+
+export async function generateTailoredCvPdf(job = {}, profile = loadProfile()) {
+  ensureDirs();
+  const match = scoreJobMatch(job, profile);
+  const html = buildTailoredCvHtml(job, profile, match);
+  const safeComp = normalizeCompany(job.company || "company").slice(0, 24) || "company";
+  const safeRole = normalizeCompany(job.title || "role").slice(0, 28) || "role";
+  const fileName = `${safeComp}_${safeRole}.pdf`;
+  const outPath = path.join(TAILORED_DIR, fileName);
+
+  const { chromium } = await import("playwright");
+  let browser;
+  for (const channel of ["chrome", "msedge", undefined]) {
+    try {
+      browser = await chromium.launch({ headless: true, ...(channel ? { channel } : {}) });
+      break;
+    } catch {}
+  }
+  if (!browser) throw new Error("Playwright browser unavailable. Run: npx playwright install chromium");
+  try {
+    const page = await browser.newPage();
+    await page.setContent(html, { waitUntil: "load" });
+    await page.pdf({ path: outPath, format: "A4", printBackground: true });
+    return { ok: true, fileName, outPath, match };
+  } finally {
+    await browser.close();
+  }
 }
 
 export async function tailorForJob(job, { useAi = true } = {}) {

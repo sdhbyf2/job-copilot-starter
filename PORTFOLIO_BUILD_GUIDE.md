@@ -25,7 +25,7 @@ Choose a crisp, timeless, **light-first editorial layout** — calm, scannable, 
 ## Step-by-Step Build Instructions
 1. Fill out **`config/portfolio.template.json`** with your own real name, headline, experience, case studies, skills, education, and links.
 2. Put your latest CV PDF in `public/Your_Name_CV.pdf` and a crisp portrait image (optional) in `public/portrait.jpg`.
-3. Create a fresh portfolio folder (separate from `job-copilot-starter`):
+3. Create a fresh portfolio folder (separate from `local-jobagent`):
    ```bash
    npm create vite@latest my-portfolio -- --template react
    cd my-portfolio

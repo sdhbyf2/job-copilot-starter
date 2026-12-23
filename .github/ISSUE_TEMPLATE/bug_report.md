@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report a bug in Job Copilot Starter
+about: Report a bug in Local JobAgent
 title: "[Bug] "
 labels: bug
 ---

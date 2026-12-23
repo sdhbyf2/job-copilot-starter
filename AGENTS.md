@@ -1,6 +1,6 @@
 # AGENTS.md — Instructions for AI Coding Agents
 
-You are helping a user customize and operate **Job Copilot Starter**, a local-first, role-agnostic job application tracker, Gmail IMAP outcome sync tool, and Playwright browser autofill workspace.
+You are helping a user customize and operate **Local JobAgent**, a local-first, role-agnostic job application tracker, Gmail IMAP outcome sync tool, and Playwright browser autofill workspace.
 
 ## Project Map
 - `config/profile.json` — User's personal profile, links, CV path, target roles, `searchKeywords`, `excludeKeywords`, `salaryExpectation`, `noticePeriod`, work authorization, and first-person `answers`.

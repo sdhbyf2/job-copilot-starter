@@ -1,6 +1,6 @@
-# Job Copilot Starter
+# Local JobAgent
 
-[![CI](https://github.com/sdhbyf2/job-copilot-starter/actions/workflows/ci.yml/badge.svg)](https://github.com/sdhbyf2/job-copilot-starter/actions/workflows/ci.yml)
+[![CI](https://github.com/sdhbyf2/local-jobagent/actions/workflows/ci.yml/badge.svg)](https://github.com/sdhbyf2/local-jobagent/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-c9b58d.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933.svg?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Local-First](https://img.shields.io/badge/Local--First-\$0%20Cost-22c55e.svg)](#why-use-this)
@@ -10,7 +10,7 @@
 
 Works for **any profession** (operations, finance, healthcare, design, marketing, engineering, sales, education, and more). No Docker. No cloud database. No mandatory paid AI subscription. **Everything stays on your machine.**
 
-![Job Copilot Starter — Live Walkthrough (fictional sample data)](./docs/demo.gif)
+![Local JobAgent — Live Walkthrough (fictional sample data)](./docs/demo.gif)
 
 *(Animated walkthrough shown with fictional sample data — zero personal data is bundled in this repository. Static previews: [Desktop](./docs/preview-desktop.png) · [Mobile](./docs/preview-mobile.png).)*
 
@@ -18,7 +18,7 @@ Works for **any profession** (operations, finance, healthcare, design, marketing
 
 ## Why Use This?
 
-| Feature | Spreadsheets | SaaS Trackers | Job Copilot Starter |
+| Feature | Spreadsheets | SaaS Trackers | Local JobAgent |
 | --- | :---: | :---: | :---: |
 | Runs 100% locally (your data stays private) | Yes | No | **Yes** |
 | Automatic Gmail/LinkedIn IMAP sync (rejections, interviews, bounces) | No | Paid | **Yes (zero dependencies)** |
@@ -26,7 +26,11 @@ Works for **any profession** (operations, finance, healthcare, design, marketing
 | Direct SMTP email apply with CV PDF attachment | No | No | **Yes (zero dependencies)** |
 | Multi-board free discovery (Remotive, Arbeitnow, Himalayas + ATS) | No | Paid | **Yes (no logins)** |
 | Keyword match score + cover letter drafts (`$0` offline or free AI) | No | Paid | **Yes (Ollama / Groq / Gemini)** |
-| Read-only **Settings** tab + 1-click **Test Gmail IMAP** | No | — | **Yes** |
+| Per-job tailored PDF CV generator (Playwright, no Word/Python) | No | Paid | **Yes (local, zero extra deps)** |
+| Follow-up reminders (`7d`/`14d`) + 1-click follow-up draft | No | Paid | **Yes** |
+| Response-rate **Insights** (by portal & keyword) + `Closed / On Hold` | No | Paid | **Yes** |
+| 1-click **Save Job** bookmarklet + IMAP provider presets | No | Paid | **Yes** |
+| Read-only **Settings** tab + 1-click **Test IMAP Connection** | No | — | **Yes** |
 | Works for any profession via `config/profile.json` | Manual | Yes | **Yes** |
 | Responsive full-width table + mobile card layout | Poor | Varies | **Yes** |
 | Automated unit tests + GitHub Actions CI + MIT license | — | No | **Yes** |
@@ -36,7 +40,7 @@ Works for **any profession** (operations, finance, healthcare, design, marketing
 ## Mobile Preview
 
 <p align="center">
-  <img src="./docs/preview-mobile.png" width="320" alt="Job Copilot Starter — Mobile Card Layout" />
+  <img src="./docs/preview-mobile.png" width="320" alt="Local JobAgent — Mobile Card Layout" />
 </p>
 
 ---
@@ -57,11 +61,11 @@ Works for **any profession** (operations, finance, healthcare, design, marketing
 
 ### Step 1: Download or Clone
 - **Option A — Download ZIP (no Git needed):**
-  Click the green **Code** button on GitHub → **Download ZIP** → extract the zip to a folder (e.g., `Documents/job-copilot-starter`).
+  Click the green **Code** button on GitHub → **Download ZIP** → extract the zip to a folder (e.g., `Documents/local-jobagent`).
 - **Option B — Clone with Git:**
   ```bash
-  git clone https://github.com/sdhbyf2/job-copilot-starter.git
-  cd job-copilot-starter
+  git clone https://github.com/sdhbyf2/local-jobagent.git
+  cd local-jobagent
   ```
 
 ### Step 2: Open in Your IDE & Install Dependencies
@@ -121,7 +125,7 @@ npm start
 ```
 You should see:
 ```text
-Job Copilot Starter running at http://127.0.0.1:4456
+Local JobAgent running at http://127.0.0.1:4456
 ```
 Open **http://127.0.0.1:4456** in your browser. Leave the terminal running while you use the dashboard; press `Ctrl+C` in the terminal to stop the server.
 

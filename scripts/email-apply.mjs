@@ -1,5 +1,5 @@
 /**
- * Job Copilot Starter — https://github.com/sdhbyf2/job-copilot-starter
+ * Local JobAgent — https://github.com/sdhbyf2/local-jobagent
  * @author @sdhbyf2
  * @license MIT
  */
@@ -9,7 +9,7 @@ import tls from "node:tls";
 import { fileURLToPath } from "node:url";
 import {
   appendSentLog,
-  getMasterCvPath,
+  getPreferredCvPath,
   loadEnvLocal,
   loadProfile,
   loadSentLog,
@@ -182,7 +182,7 @@ export async function sendEmailApplication({ jobId, to, subject, body, attachCv 
   const profile = loadProfile();
   const jobs = loadTracker();
   const job = jobId ? jobs.find((j) => j.id === jobId) : null;
-  const cvPath = attachCv ? getMasterCvPath(profile) : null;
+  const cvPath = attachCv ? getPreferredCvPath(job, profile) : null;
   const uploadName = profile?.cv?.uploadFilename || (cvPath ? path.basename(cvPath) : undefined);
 
   const finalSubject = String(subject || (job ? `Application: ${job.title} — ${profile.fullName || ""}`.trim() : "Job Application")).trim();

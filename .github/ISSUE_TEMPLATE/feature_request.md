@@ -6,7 +6,7 @@ labels: enhancement
 ---
 
 **Problem or idea**
-What would make Job Copilot Starter more useful for your job search?
+What would make Local JobAgent more useful for your job search?
 
 **Optional: does it stay \$0 / local-first?**
 - [ ] Works without paid API keys

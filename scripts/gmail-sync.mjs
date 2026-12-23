@@ -1,5 +1,5 @@
 /**
- * Job Copilot Starter — https://github.com/sdhbyf2/job-copilot-starter
+ * Local JobAgent — https://github.com/sdhbyf2/local-jobagent
  * @author @sdhbyf2
  * @license MIT
  */
@@ -327,8 +327,14 @@ export function classifyEmailOutcome(subject = "", body = "", from = "", rawPayl
   ) {
     return { kind: "Confirmation", reason: "Application received — awaiting recruiter response" };
   }
+  const isClosed =
+    /\b(?:closed this position|closed the role|cancelled the role|canceled the role|requisition has been closed|role (?:is|has been) (?:placed )?on hold|position (?:is|has been) (?:placed )?on hold|position has been filled|role has been filled|we have filled|no longer hiring for this|decided not to fill)\b/i.test(text);
+  if (isClosed && !/\bunable to (?:personally )?(?:speak|reply|respond|reach out) (?:with|to) every\b/i.test(text)) {
+    const reason = pickSentence(/closed|cancelled|canceled|on hold|filled|no longer hiring/i) || subj.slice(0, 140);
+    return { kind: "Closed / On Hold", reason: reason.slice(0, 220) };
+  }
   const isRej =
-    /\bunfortunately\b|\bregret to inform\b|\bnot be moving forward\b|\bwill not be progressing\b|\bnot progressing\b|\bwon't be proceeding\b|\bwont be proceeding\b|\bnot be advancing\b|\bwill not be advancing\b|\bno longer considering\b|\bwill not be selecting\b|\bdecided not to proceed\b|\bdecided not to move forward\b|\bdecided not to take your application\b|\bdecided to move forward with other\b|\bdecided to pursue other\b|\bdecided not to hire\b|\bclosed this position\b|\bclosed the role\b|\bcancelled the role\b|\brequisition has been closed\b|\brole is on hold\b|\bposition is on hold\b|\bwe have filled\b|\bpassed on your application\b|\bnot a strong match\b|\bnot the right fit\b|\bwon't be able to offer\b|\bunsuccessful\b|\bnot selected\b|\bresume was not selected\b|\bnot selected for the next stage\b|\bnot an ideal fit\b|\bisn't an ideal fit\b|\bother candidates\b|\bmore closely match\b|\bcloser match\b|\bposition has been filled\b|\brole has been filled\b|\bpursuing other candidates\b|\bwon't be moving forward\b|\bwont be moving forward\b|\bno longer moving forward\b|\bunable to offer you\b|\bnot taking your application further\b|\bwe are unable to progress\b|\bcannot proceed\b|\bnot a match at this time\b|\bunable to provide sponsorship\b|\bnot able to sponsor\b|\bnot shortlisted\b|\bunable to shortlist\b|\bleider\b|\babsage\b|\bmalheureusement\b|\bne pouvons pas donner suite\b|\blamentablemente\b|\bno continuaremos\b|\bhelaas\b|\binfelizmente\b/i.test(text);
+    /\bunfortunately\b|\bregret to inform\b|\bnot be moving forward\b|\bwill not be progressing\b|\bnot progressing\b|\bwon't be proceeding\b|\bwont be proceeding\b|\bnot be advancing\b|\bwill not be advancing\b|\bno longer considering\b|\bwill not be selecting\b|\bdecided not to proceed\b|\bdecided not to move forward\b|\bdecided not to take your application\b|\bdecided to move forward with other\b|\bdecided to pursue other\b|\bdecided not to hire\b|\bpassed on your application\b|\bnot a strong match\b|\bnot the right fit\b|\bwon't be able to offer\b|\bunsuccessful\b|\bnot selected\b|\bresume was not selected\b|\bnot selected for the next stage\b|\bnot an ideal fit\b|\bisn't an ideal fit\b|\bother candidates\b|\bmore closely match\b|\bcloser match\b|\bpursuing other candidates\b|\bwon't be moving forward\b|\bwont be moving forward\b|\bno longer moving forward\b|\bunable to offer you\b|\bnot taking your application further\b|\bwe are unable to progress\b|\bcannot proceed\b|\bnot a match at this time\b|\bunable to provide sponsorship\b|\bnot able to sponsor\b|\bnot shortlisted\b|\bunable to shortlist\b|\bleider\b|\babsage\b|\bmalheureusement\b|\bne pouvons pas donner suite\b|\blamentablemente\b|\bno continuaremos\b|\bhelaas\b|\binfelizmente\b/i.test(text);
   if (isRej && !/\bunable to (?:personally )?(?:speak|reply|respond|reach out) (?:with|to) every\b|\bif you (?:have|do) not hear(?:d)? back\b/i.test(text)) {
     const postInterview =
       /\bafter (?:our |your |the )?(?:interview|call|chat|conversation|speaking with|meeting)\b|\bfollowing (?:our |your |the )?(?:interview|call|chat|conversation|technical|final)\b|\bthank(?:s| you) for (?:taking the time to )?(?:speaking|meeting|interviewing|chatting)\b|\binterview feedback\b/i.test(text);
@@ -455,7 +461,7 @@ export async function syncEmailOutcomes({ dryRun = false, sinceDate } = {}) {
       } catch {}
     }
 
-    const RANK = { Confirmation: 1, "Awaiting Response": 1, Assessment: 3, Interview: 4, "Not Selected": 5, Bounce: 5, "Interview Lost": 6, Offer: 7 };
+    const RANK = { Confirmation: 1, "Awaiting Response": 1, Assessment: 3, Interview: 4, "Closed / On Hold": 5, "Not Selected": 5, Bounce: 5, "Interview Lost": 6, Offer: 7 };
     const bestByJobId = new Map();
     const msgs = candidates.map((h) => ({
       from: h.from || "",
@@ -477,7 +483,7 @@ export async function syncEmailOutcomes({ dryRun = false, sinceDate } = {}) {
       }
     }
 
-    const summaryCounts = { "Awaiting Response": 0, Interview: 0, Assessment: 0, Offer: 0, "Interview Lost": 0, "Not Selected": 0, "Email Bounced": 0 };
+    const summaryCounts = { "Awaiting Response": 0, Interview: 0, Assessment: 0, Offer: 0, "Interview Lost": 0, "Not Selected": 0, "Closed / On Hold": 0, "Email Bounced": 0 };
     for (const j of jobs) {
       const ev = bestByJobId.get(j.id);
       const isApplied = APPLIED_STATUSES.includes(j.status) || Boolean(j.appliedAt) || sentByJobId.has(j.id);

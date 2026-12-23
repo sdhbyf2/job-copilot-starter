@@ -3,8 +3,8 @@
 This repository includes [`AGENTS.md`](./AGENTS.md) so AI coding agents (**Antigravity**, **Cursor**, **Claude Code**, **Codex**, **Windsurf**, **VS Code Copilot**) automatically understand the project structure, privacy rules, and how to modify it safely for **your** profession.
 
 ## Step 1: Open the Repo in Your Agent IDE
-1. Extract the zip (or `git clone https://github.com/sdhbyf2/job-copilot-starter.git`).
-2. Open the `job-copilot-starter` folder in your preferred agent tool / IDE.
+1. Extract the zip (or `git clone https://github.com/sdhbyf2/local-jobagent.git`).
+2. Open the `local-jobagent` folder in your preferred agent tool / IDE.
 3. Make sure you have run `npm install` in the terminal at least once.
 
 ## Step 2: Copy-Paste Prompts

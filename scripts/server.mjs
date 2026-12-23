@@ -1,5 +1,5 @@
 /**
- * Job Copilot Starter — https://github.com/sdhbyf2/job-copilot-starter
+ * Local JobAgent — https://github.com/sdhbyf2/local-jobagent
  * @author @sdhbyf2
  * @license MIT
  */
@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   APPLIED_STATUSES,
+  TAILORED_DIR,
   loadEnvLocal,
   loadProfile,
   saveProfile,
@@ -20,7 +21,7 @@ import {
 import { syncEmailOutcomes } from "./gmail-sync.mjs";
 import { discoverJobs } from "./discover.mjs";
 import { autofillJobInBrowser } from "./playwright-apply.mjs";
-import { tailorForJob } from "./tailor.mjs";
+import { tailorForJob, buildFollowUpDraft, generateTailoredCvPdf } from "./tailor.mjs";
 import { sendEmailApplication } from "./email-apply.mjs";
 
 loadEnvLocal();
@@ -33,7 +34,7 @@ function renderAppHtml() {
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>Job Copilot — Personal Application Tracker</title>
+<title>Local JobAgent — Free Local-First Job Tracker</title>
 <style>
   :root { --bg:#0c100f; --card:#131917; --panel:#0f1513; --border:#24302c; --text:#edf2ef; --muted:#98a89e; --accent:#c9b58d; --green:#22c55e; }
   * { box-sizing:border-box; }
@@ -83,7 +84,7 @@ function renderAppHtml() {
   .st-select { width:100%; max-width:190px; padding:5px 8px; font-size:11.5px; font-weight:700; }
   .drawer td { background:#111815; padding:14px 16px; border-bottom:1px solid var(--border); }
   .drawer-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
-  .box { background:#0c1210; border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:12px; }
+  .box { background:#0c1210; border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:12px; min-width:0; }
   .box-t { font-size:10.5px; font-weight:700; text-transform:uppercase; color:var(--accent); margin-bottom:5px; }
   .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
   .kv-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:14px; }
@@ -100,6 +101,15 @@ function renderAppHtml() {
   .chip { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; border:1px solid var(--border); background:var(--panel); margin:2px 4px 2px 0; }
   .chip.ok { color:#4ade80; border-color:rgba(34,197,94,.4); }
   .chip.miss { color:#fbbf24; border-color:rgba(245,158,11,.4); }
+  .chip.due { color:#fbbf24; border-color:rgba(245,158,11,.45); background:rgba(245,158,11,.08); }
+  .chip.overdue { color:#f87171; border-color:rgba(239,68,68,.45); background:rgba(239,68,68,.08); }
+  .bar-row { display:grid; grid-template-columns:170px 1fr 120px; gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid rgba(36,48,44,.65); font-size:12.5px; }
+  .bar-track { height:10px; background:#0b0f0e; border:1px solid var(--border); border-radius:999px; overflow:hidden; }
+  .bar-fill { height:100%; background:var(--accent); border-radius:999px; }
+  .bar-fill.ok { background:#22c55e; }
+  .ins-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-top:14px; }
+  .code-pre { background:#0b0f0e; border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:11.5px; overflow-x:auto; white-space:pre-wrap; word-break:break-word; max-width:100%; margin:8px 0; color:#d7e2dc; }
+  @media (max-width:860px) { .ins-grid { grid-template-columns:1fr; } .bar-row { grid-template-columns:110px 1fr 90px; font-size:11.5px; } }
   @media (max-width:1100px) { .kpis { grid-template-columns:repeat(3,minmax(0,1fr)); } }
   @media (max-width:860px) {
     .container { padding:12px; }
@@ -125,9 +135,10 @@ function renderAppHtml() {
 </head>
 <body>
 <nav class="nav">
-  <span class="brand">JOB COPILOT</span>
+  <span class="brand">LOCAL JOBAGENT</span>
   <button class="nav-btn active" data-tab="applied">Applied Roles</button>
   <button class="nav-btn" data-tab="queue">Ready Queue</button>
+  <button class="nav-btn" data-tab="insights">Insights</button>
   <button class="nav-btn" data-tab="add">Add Job</button>
   <button class="nav-btn" data-tab="profile">My Profile</button>
   <button class="nav-btn" data-tab="settings">Settings</button>
@@ -135,19 +146,29 @@ function renderAppHtml() {
 <div class="container">
   <section id="tab-applied" class="panel"></section>
   <section id="tab-queue" class="panel hide"></section>
+  <section id="tab-insights" class="panel hide"></section>
   <section id="tab-add" class="panel hide"></section>
   <section id="tab-profile" class="panel hide"></section>
   <section id="tab-settings" class="panel hide"></section>
 </div>
 <div id="modal-bg" class="modal-bg" role="dialog" aria-modal="true"><div id="modal-card" class="modal-card"></div></div>
 <footer style="text-align:center;font-size:11.5px;color:var(--muted);padding:0 16px 24px;">
-  Job Copilot Starter &middot; Built by <a class="link" href="https://github.com/sdhbyf2/job-copilot-starter" target="_blank" rel="noopener noreferrer">@sdhbyf2</a> &middot; MIT License
+  Local JobAgent &middot; Built by <a class="link" href="https://github.com/sdhbyf2/local-jobagent" target="_blank" rel="noopener noreferrer">@sdhbyf2</a> &middot; MIT License
 </footer>
 <script>
-const APPLIED = ['Awaiting Response','Interview','Assessment','Offer','Interview Lost','Not Selected','Email Bounced'];
-let state = { jobs: [], profile: {}, config: {}, tab: 'applied', statusFilter: '', q: '', sort: 'newest', qSearch: '', qPortal: '', editingProfile: false, expanded: {} };
+const APPLIED = ['Awaiting Response','Interview','Assessment','Offer','Interview Lost','Not Selected','Closed / On Hold','Email Bounced'];
+const IMAP_PRESETS = {
+  gmail: { label:'Gmail (Google)', host:'imap.gmail.com', port:993, smtpHost:'smtp.gmail.com', smtpPort:465, note:'Enable 2-Step Verification and create a 16-char Google App Password.' },
+  outlook: { label:'Outlook / Hotmail', host:'outlook.office365.com', port:993, smtpHost:'smtp-mail.outlook.com', smtpPort:587, note:'Use an App Password if 2FA is enabled. OAuth2 may be required on work accounts.' },
+  yahoo: { label:'Yahoo Mail', host:'imap.mail.yahoo.com', port:993, smtpHost:'smtp.mail.yahoo.com', smtpPort:465, note:'Generate an App Password under Yahoo Account Security.' },
+  icloud: { label:'iCloud Mail', host:'imap.mail.me.com', port:993, smtpHost:'smtp.mail.me.com', smtpPort:587, note:'Create an app-specific password at account.apple.com.' },
+  fastmail: { label:'Fastmail', host:'imap.fastmail.com', port:993, smtpHost:'smtp.fastmail.com', smtpPort:465, note:'Create an App Password with IMAP/SMTP access in Fastmail Settings.' }
+};
+let state = { jobs: [], profile: {}, config: {}, tab: 'applied', statusFilter: '', q: '', sort: 'newest', qSearch: '', qPortal: '', imapPreset: 'gmail', editingProfile: false, expanded: {} };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm = j => APPLIED.includes(j.status) ? j.status : (j.status === 'Applied' ? 'Awaiting Response' : j.status);
+const daysAgo = iso => { if (!iso) return 0; const ms = new Date(iso).getTime(); return isNaN(ms) ? 0 : Math.max(0, Math.floor((Date.now() - ms) / 86400000)); };
+const isFollowUpDue = j => norm(j) === 'Awaiting Response' && daysAgo(j.appliedAt || j.createdAt) >= 7;
 
 async function load() {
   const r = await fetch('/api/data').then(x => x.json());
@@ -168,10 +189,13 @@ function renderApplied() {
   const el = document.getElementById('tab-applied');
   const applied = state.jobs.filter(j => APPLIED.includes(j.status) || j.status === 'Applied' || j.appliedAt);
   const cnt = Object.fromEntries(APPLIED.map(k => [k, 0]));
-  applied.forEach(j => { const s = norm(j); cnt[s] = (cnt[s] || 0) + 1; });
+  let followUpCnt = 0;
+  applied.forEach(j => { const s = norm(j); cnt[s] = (cnt[s] || 0) + 1; if (isFollowUpDue(j)) followUpCnt += 1; });
   const list = applied.filter(j => {
     const s = norm(j);
-    if (state.statusFilter && s !== state.statusFilter) return false;
+    if (state.statusFilter === '__followup') { if (!isFollowUpDue(j)) return false; }
+    else if (state.statusFilter === '__closed') { if (!['Not Selected','Closed / On Hold','Email Bounced'].includes(s)) return false; }
+    else if (state.statusFilter && s !== state.statusFilter) return false;
     if (state.q && ![j.company, j.title, j.location, j.portal, j.outcomeReason, s].join(' ').toLowerCase().includes(state.q.toLowerCase())) return false;
     return true;
   }).sort((a, b) => {
@@ -182,10 +206,14 @@ function renderApplied() {
   const rows = list.map(j => {
     const st = norm(j);
     const exp = Boolean(state.expanded[j.id]);
+    const age = daysAgo(j.appliedAt || j.createdAt);
+    const followBadge = st === 'Awaiting Response' && age >= 14
+      ? ' <span class="chip overdue">Follow-up ' + age + 'd</span>'
+      : (st === 'Awaiting Response' && age >= 7 ? ' <span class="chip due">Follow-up ' + age + 'd</span>' : '');
     const main = '<tr class="ar-row">' +
       '<td class="lead" style="width:32%"><strong>' + esc(j.company) + '</strong><span class="sep">&middot;</span>' +
         (j.applyUrl ? '<a class="link" href="' + esc(j.applyUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(j.title) + ' &#8599;</a>' : esc(j.title)) +
-        '<div class="meta">' + esc(j.location || '-') + ' &middot; ' + esc(j.portal || 'Portal') + '</div></td>' +
+        '<div class="meta">' + esc(j.location || '-') + ' &middot; ' + esc(j.portal || 'Portal') + followBadge + '</div></td>' +
       '<td data-label="Applied & Channel" style="width:20%"><strong>' + fmtDate(j.appliedAt || j.createdAt) + '</strong><div class="meta">' + esc(j.appliedVia || j.portal || 'Applied') + '</div></td>' +
       '<td data-label="Match" style="width:10%"><span class="badge">' + (j.matchScore || 80) + '%</span></td>' +
       '<td data-label="Status & Reason" style="width:24%"><select class="st-select" data-st="' + esc(j.id) + '">' +
@@ -196,19 +224,24 @@ function renderApplied() {
     return main + '<tr class="drawer"><td colspan="5"><div class="drawer-grid">' +
       '<div class="box"><div class="box-t">Email Evidence</div>' + esc(j.outcomeEmailSubject || 'No matched email yet.') + '<div class="meta">' + esc(j.outcomeEmailSnippet || '') + '</div></div>' +
       '<div class="box"><div class="box-t">Notes / Reason</div><input style="width:100%" id="rsn-' + esc(j.id) + '" value="' + esc(j.outcomeReason || '') + '" placeholder="e.g. Interview lost on technical round"/> <button class="btn primary" style="margin-top:6px" data-savereason="' + esc(j.id) + '">Save Reason</button></div>' +
-      '<div class="box"><div class="box-t">Actions</div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-back="' + esc(j.id) + '">Move back to Ready</button><button class="btn" data-del="' + esc(j.id) + '">Delete</button></div></div>' +
+      '<div class="box"><div class="box-t">Actions</div><div style="display:flex;gap:6px;flex-wrap:wrap">' +
+        (st === 'Awaiting Response' ? '<button class="btn primary" data-followup="' + esc(j.id) + '">Draft Follow-Up</button>' : '') +
+        (j.tailoredPdfFile ? '<a class="btn" href="/api/cv/' + encodeURIComponent(j.tailoredPdfFile) + '" target="_blank" rel="noopener noreferrer">Tailored PDF &#8599;</a>' : '') +
+        '<button class="btn" data-back="' + esc(j.id) + '">Move back to Ready</button>' +
+        '<button class="btn" data-del="' + esc(j.id) + '">Delete</button>' +
+      '</div></div>' +
       '</div></td></tr>';
   }).join('');
   el.innerHTML =
     '<div class="row-between"><div><h2 class="title">Applied Roles &amp; Outcome Tracker</h2><p class="sub">All your applications in one responsive table. Works for any profession.</p></div>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="btn-sync">Sync Gmail Outcomes</button><button class="btn" id="btn-csv">Export CSV</button></div></div>' +
     '<div class="kpis">' +
-      [['','Total Applied',applied.length],['Awaiting Response','Awaiting',cnt['Awaiting Response']],['Interview','Interview',cnt.Interview],['Assessment','Assessment',cnt.Assessment],['Interview Lost','Interview Lost',cnt['Interview Lost']],['Not Selected','Not Selected',cnt['Not Selected']+cnt['Email Bounced']]]
+      [['','Total Applied',applied.length],['Awaiting Response','Awaiting',cnt['Awaiting Response']],['__followup','Follow-Up Due (7d+)',followUpCnt],['Interview','Interview',cnt.Interview],['Assessment','Assessment',cnt.Assessment],['__closed','Rejected / Closed',cnt['Not Selected']+cnt['Closed / On Hold']+cnt['Email Bounced']]]
       .map(([k,l,v]) => '<button class="kpi' + (state.statusFilter===k?' active':'') + '" data-sf="' + esc(k) + '"><div class="kpi-l">' + esc(l) + '</div><div class="kpi-v">' + v + '</div></button>').join('') +
     '</div>' +
     '<div class="toolbar"><input class="search" id="ar-q" placeholder="Search company, role, reason..." value="' + esc(state.q) + '"/>' +
     '<select id="ar-sort"><option value="newest">Newest</option><option value="score">Highest Match</option><option value="company">Company A-Z</option></select></div>' +
-    '<div class="pills">' + [''].concat(APPLIED).map(k => '<button class="pill' + (state.statusFilter===k?' active':'') + '" data-sf="' + esc(k) + '">' + (k||'All') + '</button>').join('') + '</div>' +
+    '<div class="pills">' + ['','__followup'].concat(APPLIED).map(k => '<button class="pill' + (state.statusFilter===k?' active':'') + '" data-sf="' + esc(k) + '">' + (k==='__followup' ? ('Follow-Up Due (' + followUpCnt + ')') : (k||'All')) + '</button>').join('') + '</div>' +
     '<div class="table-wrap"><table><thead><tr><th style="width:32%">Company &middot; Role</th><th style="width:20%">Applied &middot; Channel</th><th style="width:10%">Match</th><th style="width:24%">Status &middot; Reason</th><th style="width:14%">Actions</th></tr></thead><tbody>' +
     (rows || '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px">No applied roles yet. Add a role or run Discovery.</td></tr>') + '</tbody></table></div>';
   el.querySelector('#ar-sort').value = state.sort;
@@ -358,71 +391,170 @@ function renderProfile() {
   };
 }
 function closeModal() { document.getElementById('modal-bg').classList.remove('open'); }
-function openTailorModal(job, draft) {
+function openTailorModal(job, draft, isFollowUp = false) {
   const bg = document.getElementById('modal-bg');
   const card = document.getElementById('modal-card');
   const matched = (draft.matched || []).map(k => '<span class="chip ok">' + esc(k) + '</span>').join('');
   const missing = (draft.missing || []).map(k => '<span class="chip miss">' + esc(k) + '</span>').join('');
+  const pdfLink = job.tailoredPdfFile ? '<a class="btn" id="m-open-pdf" href="/api/cv/' + encodeURIComponent(job.tailoredPdfFile) + '" target="_blank" rel="noopener noreferrer">Open Tailored PDF &#8599;</a>' : '';
   card.innerHTML =
     '<div class="row-between"><div><h2 class="title" style="margin:0">' + esc(job.company) + ' &middot; ' + esc(job.title) + '</h2>' +
-    '<p class="sub" style="margin:2px 0 0">Match score: <strong>' + esc(draft.score) + '%</strong> &middot; Generator: <code>' + esc(draft.provider) + '</code></p></div>' +
+    '<p class="sub" style="margin:2px 0 0">' + (isFollowUp ? 'Follow-up email draft' : ('Match score: <strong>' + esc(draft.score) + '%</strong> &middot; Generator: <code>' + esc(draft.provider) + '</code>')) + '</p></div>' +
     '<button class="btn" id="m-close">Close</button></div>' +
-    '<div style="margin-bottom:10px">' + (matched || '<span class="meta">Add keywords in My Profile to improve match scoring.</span>') + missing + '</div>' +
-    '<div class="field"><label>Cover Letter / Email Draft (edit before sending)</label><textarea id="m-body" rows="10">' + esc(draft.coverLetter || '') + '</textarea></div>' +
+    (isFollowUp ? '' : '<div style="margin-bottom:10px">' + (matched || '<span class="meta">Add keywords in My Profile to improve match scoring.</span>') + missing + '</div>') +
+    '<div class="field"><label>' + (isFollowUp ? 'Follow-Up Email Draft' : 'Cover Letter / Email Draft (edit before sending)') + '</label><textarea id="m-body" rows="10">' + esc(draft.coverLetter || '') + '</textarea></div>' +
     '<div class="form-grid" style="margin-top:10px">' +
       '<div class="field"><label>Recipient Email (optional direct apply)</label><input id="m-to" type="email" placeholder="hiring@company.com"/></div>' +
-      '<div class="field"><label>Email Subject</label><input id="m-subj" value="Application: ' + esc(job.title) + '"/></div>' +
+      '<div class="field"><label>Email Subject</label><input id="m-subj" value="' + esc((isFollowUp ? 'Following up: ' : 'Application: ') + job.title) + '"/></div>' +
     '</div>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">' +
       '<button class="btn" id="m-copy">Copy Draft</button>' +
-      '<button class="btn solid" id="m-send">Send via SMTP (attaches Master CV)</button>' +
-    '</div>';
+      (isFollowUp ? '' : '<button class="btn primary" id="m-pdf">Generate Tailored PDF CV</button>') +
+      pdfLink +
+      '<button class="btn solid" id="m-send">Send via SMTP' + (isFollowUp ? '' : ' (attaches CV)') + '</button>' +
+    '</div>' +
+    '<div id="m-status" class="meta" style="margin-top:6px"></div>';
   bg.classList.add('open');
   card.querySelector('#m-close').onclick = closeModal;
   card.querySelector('#m-copy').onclick = () => { navigator.clipboard?.writeText(card.querySelector('#m-body').value); card.querySelector('#m-copy').textContent = 'Copied!'; };
+  const pdfBtn = card.querySelector('#m-pdf');
+  if (pdfBtn) {
+    pdfBtn.onclick = async () => {
+      pdfBtn.textContent = 'Generating PDF...';
+      pdfBtn.disabled = true;
+      const st = card.querySelector('#m-status');
+      const r = await post('/api/tailor-pdf', { id: job.id });
+      pdfBtn.disabled = false;
+      pdfBtn.textContent = 'Regenerate Tailored PDF CV';
+      if (r.ok) {
+        job.tailoredPdfFile = r.fileName;
+        st.innerHTML = 'Saved tailored PDF: <a class="link" href="/api/cv/' + encodeURIComponent(r.fileName) + '" target="_blank" rel="noopener noreferrer">' + esc(r.fileName) + ' &#8599;</a>';
+        load();
+      } else {
+        st.textContent = r.error || 'Could not generate PDF.';
+      }
+    };
+  }
   card.querySelector('#m-send').onclick = async () => {
     const to = card.querySelector('#m-to').value.trim();
     const subject = card.querySelector('#m-subj').value.trim();
     const body = card.querySelector('#m-body').value.trim();
     if (!to) { alert('Enter a recipient email address first.'); return; }
-    if (!confirm('Send this application with your Master CV attached to ' + to + '?')) return;
+    if (!confirm('Send this email to ' + to + '?')) return;
     card.querySelector('#m-send').textContent = 'Sending...';
-    const r = await post('/api/email-apply', { jobId: job.id, to, subject, body });
+    const r = await post('/api/email-apply', { jobId: job.id, to, subject, body, attachCv: !isFollowUp });
     if (r.ok) { alert('Sent to ' + to + '!'); closeModal(); load(); }
-    else { alert(r.error || 'Could not send email.'); card.querySelector('#m-send').textContent = 'Send via SMTP (attaches Master CV)'; }
+    else { alert(r.error || 'Could not send email.'); card.querySelector('#m-send').textContent = 'Send via SMTP'; }
   };
+}
+function renderInsights() {
+  const el = document.getElementById('tab-insights');
+  const applied = state.jobs.filter(j => APPLIED.includes(j.status) || j.status === 'Applied' || j.appliedAt);
+  const total = applied.length;
+  const replied = applied.filter(j => ['Interview','Assessment','Offer','Interview Lost','Not Selected'].includes(norm(j))).length;
+  const interviews = applied.filter(j => ['Interview','Offer','Interview Lost'].includes(norm(j))).length;
+  const closed = applied.filter(j => norm(j) === 'Closed / On Hold').length;
+  const bounced = applied.filter(j => norm(j) === 'Email Bounced').length;
+  const pct = (n, d) => d ? Math.round((n / d) * 100) : 0;
+
+  const byPortal = new Map();
+  applied.forEach(j => {
+    const k = String(j.portal || 'Unknown').trim();
+    const row = byPortal.get(k) || { total: 0, replies: 0, interviews: 0 };
+    row.total += 1;
+    const s = norm(j);
+    if (['Interview','Assessment','Offer','Interview Lost','Not Selected'].includes(s)) row.replies += 1;
+    if (['Interview','Offer','Interview Lost'].includes(s)) row.interviews += 1;
+    byPortal.set(k, row);
+  });
+  const portalRows = [...byPortal.entries()].sort((a, b) => b[1].total - a[1].total).map(([name, r]) => {
+    const rate = pct(r.replies, r.total);
+    return '<div class="bar-row"><div><strong>' + esc(name) + '</strong></div>' +
+      '<div class="bar-track"><div class="bar-fill' + (r.interviews > 0 ? ' ok' : '') + '" style="width:' + Math.max(rate, r.total ? 4 : 0) + '%"></div></div>' +
+      '<div style="text-align:right;font-variant-numeric:tabular-nums">' + rate + '% (' + r.replies + '/' + r.total + ')' + (r.interviews ? ' &middot; ' + r.interviews + ' int' : '') + '</div></div>';
+  }).join('');
+
+  const byKw = new Map();
+  applied.forEach(j => {
+    const s = norm(j);
+    const pos = ['Interview','Assessment','Offer'].includes(s);
+    (j.matchedKeywords || []).forEach(kw => {
+      const row = byKw.get(kw) || { total: 0, pos: 0 };
+      row.total += 1;
+      if (pos) row.pos += 1;
+      byKw.set(kw, row);
+    });
+  });
+  const kwRows = [...byKw.entries()].sort((a, b) => b[1].pos - a[1].pos || b[1].total - a[1].total).slice(0, 10).map(([kw, r]) => {
+    const rate = pct(r.pos, r.total);
+    return '<div class="bar-row"><div><strong>' + esc(kw) + '</strong></div>' +
+      '<div class="bar-track"><div class="bar-fill' + (r.pos > 0 ? ' ok' : '') + '" style="width:' + Math.max(rate, 4) + '%"></div></div>' +
+      '<div style="text-align:right;font-variant-numeric:tabular-nums">' + r.pos + '/' + r.total + ' positive</div></div>';
+  }).join('');
+
+  el.innerHTML =
+    '<h2 class="title">Response-Rate Insights</h2>' +
+    '<p class="sub">See which job boards and keywords convert into replies and interviews. Closed/On Hold roles are separated from personal rejections.</p>' +
+    '<div class="kpis">' +
+      [['Total Applied', total],['Response Rate', pct(replied, total) + '%'],['Interview Rate', pct(interviews, total) + '%'],['Replies', replied],['Closed / On Hold', closed],['Bounced Emails', bounced]]
+        .map(([l, v]) => '<div class="kpi" style="cursor:default"><div class="kpi-l">' + esc(l) + '</div><div class="kpi-v">' + esc(v) + '</div></div>').join('') +
+    '</div>' +
+    '<div class="ins-grid">' +
+      '<div class="box"><div class="box-t">Response Rate by Job Board / Portal</div>' + (portalRows || '<p class="meta">No applied roles yet — stats appear as you apply and sync replies.</p>') + '</div>' +
+      '<div class="box"><div class="box-t">Top Matched Keywords (Positive Outcomes)</div>' + (kwRows || '<p class="meta">Run Discovery or Tailoring to populate matched keywords.</p>') + '</div>' +
+    '</div>';
 }
 function renderSettings() {
   const el = document.getElementById('tab-settings');
   const c = state.config || {};
+  const preset = IMAP_PRESETS[state.imapPreset] || IMAP_PRESETS.gmail;
+  const snippet = 'GMAIL_USER=you@example.com\\nGMAIL_APP_PASSWORD=your_app_password\\nIMAP_HOST=' + preset.host + '\\nIMAP_PORT=' + preset.port + '\\nSMTP_HOST=' + preset.smtpHost + '\\nSMTP_PORT=' + preset.smtpPort;
+  const baseUrl = window.location.origin;
+  const bmCode = "javascript:(()=>{const u=location.href,t=document.title,h=location.hostname.replace(/^www\\\\./,'');fetch('" + baseUrl + "/api/add-job',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company:h,title:t,portal:h,applyUrl:u})}).then(r=>r.ok?alert('Saved to Local JobAgent!'):alert('Could not save job.')).catch(()=>alert('Start Local JobAgent on " + baseUrl + " first.'));})();";
   const rows = [
-    ['Gmail / IMAP Status', c.imapConfigured ? 'Configured (' + c.imapHost + ':' + c.imapPort + ')' : 'Not set — add GMAIL_USER & GMAIL_APP_PASSWORD in .env.local'],
-    ['SMTP Email Apply', c.smtpConfigured ? 'Configured (daily cap: ' + c.dailyLimit + ')' : 'Not set — add GMAIL_APP_PASSWORD or SMTP_* in .env.local'],
+    ['Email / IMAP Status', c.imapConfigured ? 'Configured (' + c.imapHost + ':' + c.imapPort + ')' : 'Not set — add credentials in .env.local'],
+    ['SMTP Email Apply', c.smtpConfigured ? 'Configured (daily cap: ' + c.dailyLimit + ')' : 'Not set — add SMTP / App Password in .env.local'],
     ['Master CV File', c.cvFound ? 'Found in cv/ folder' : 'Missing — add your PDF in cv/ and set path in My Profile'],
     ['Cover Letter Generator', c.aiProvider || 'local-deterministic ($0 offline)'],
     ['Server Binding', c.hostLabel || '127.0.0.1 (local only)'],
     ['Sync Lookback', c.syncSince || 'Rolling 90 days'],
   ];
   el.innerHTML =
-    '<div class="row-between"><div><h2 class="title">Settings &amp; Connection Status</h2><p class="sub">Read-only status from <code>.env.local</code>. Raw passwords and API keys are never shown in the browser.</p></div>' +
-    '<button class="btn primary" id="btn-test-imap">Test Gmail IMAP</button></div>' +
+    '<div class="row-between"><div><h2 class="title">Settings, Email Presets &amp; Save Bookmarklet</h2><p class="sub">Read-only status from <code>.env.local</code>. Raw passwords and API keys are never exposed in the browser.</p></div>' +
+    '<button class="btn primary" id="btn-test-imap">Test IMAP Connection</button></div>' +
     '<div class="kv-grid">' + rows.map(([k, v]) =>
       '<div class="kv"><div class="kv-k">' + esc(k) + '</div><div class="kv-v" style="color:' + (/^Configured|^Found/.test(v) ? '#4ade80' : (/^Not set|^Missing/.test(v) ? 'var(--muted)' : 'var(--text)')) + '">' + esc(v) + '</div></div>'
     ).join('') + '</div>' +
-    '<div id="imap-test-out" class="meta"></div>';
+    '<div id="imap-test-out" class="meta" style="margin-bottom:14px"></div>' +
+    '<div class="ins-grid">' +
+      '<div class="box"><div class="box-t">Email Provider Presets (IMAP &amp; SMTP)</div>' +
+        '<select id="imap-preset-sel" style="width:100%;margin-bottom:6px">' + Object.entries(IMAP_PRESETS).map(([k, p]) => '<option value="' + k + '"' + (k === state.imapPreset ? ' selected' : '') + '>' + esc(p.label) + '</option>').join('') + '</select>' +
+        '<div class="meta">' + esc(preset.note) + '</div>' +
+        '<pre class="code-pre" id="imap-snippet">' + esc(snippet) + '</pre>' +
+        '<button class="btn" id="btn-copy-snippet">Copy .env.local Snippet</button>' +
+      '</div>' +
+      '<div class="box"><div class="box-t">One-Click &ldquo;Save Job&rdquo; Bookmarklet</div>' +
+        '<p class="meta" style="margin:0 0 8px">Drag the button below to your browser&rsquo;s bookmarks bar. Click it on any job posting to clip it into Ready Queue immediately.</p>' +
+        '<a class="btn solid" id="bm-link" href="' + esc(bmCode) + '">+ Save to Local JobAgent</a>' +
+        '<pre class="code-pre">' + esc(bmCode.slice(0, 140)) + '...</pre>' +
+      '</div>' +
+    '</div>';
   el.querySelector('#btn-test-imap').onclick = async e => {
     e.target.textContent = 'Testing...';
     const out = el.querySelector('#imap-test-out');
     const r = await post('/api/test-imap', {});
-    e.target.textContent = 'Test Gmail IMAP';
+    e.target.textContent = 'Test IMAP Connection';
     out.textContent = r.ok ? 'Connected! Scanned ' + (r.totalScanned || 0) + ' emails (dry run — no files changed).' : ('Connection failed: ' + (r.error || 'Check .env.local'));
     out.style.color = r.ok ? '#4ade80' : '#f87171';
   };
+  el.querySelector('#imap-preset-sel').onchange = e => { state.imapPreset = e.target.value; renderSettings(); };
+  el.querySelector('#btn-copy-snippet').onclick = e => { navigator.clipboard?.writeText(snippet); e.target.textContent = 'Copied!'; };
+  el.querySelector('#bm-link').onclick = e => { e.preventDefault(); alert('Drag this button to your bookmarks bar instead of clicking it here.'); };
 }
 function render() {
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
-  ['applied','queue','add','profile','settings'].forEach(t => document.getElementById('tab-' + t).classList.toggle('hide', state.tab !== t));
-  renderApplied(); renderQueue(); renderAdd(); renderProfile(); renderSettings();
+  ['applied','queue','insights','add','profile','settings'].forEach(t => document.getElementById('tab-' + t).classList.toggle('hide', state.tab !== t));
+  renderApplied(); renderQueue(); renderInsights(); renderAdd(); renderProfile(); renderSettings();
 }
 document.addEventListener('click', async e => {
   if (e.target.id === 'modal-bg') { closeModal(); return; }
@@ -433,7 +565,8 @@ document.addEventListener('click', async e => {
   const bk = e.target.closest('[data-back]'); if (bk) { await post('/api/status', { id: bk.dataset.back, status: 'Ready to Apply' }); load(); return; }
   const dl = e.target.closest('[data-del]'); if (dl) { if (confirm('Remove this job from your local tracker?')) { await post('/api/delete', { id: dl.dataset.del }); load(); } return; }
   const mk = e.target.closest('[data-mark]'); if (mk) { await post('/api/status', { id: mk.dataset.mark, status: 'Awaiting Response' }); load(); return; }
-  const tl = e.target.closest('[data-tailor]'); if (tl) { const job = state.jobs.find(j => j.id === tl.dataset.tailor); if (!job) return; tl.textContent = 'Drafting...'; const d = await post('/api/tailor', { id: job.id }); tl.textContent = 'Cover Letter & Email'; if (d.ok) openTailorModal(job, d); else alert(d.error || 'Could not draft'); return; }
+  const tl = e.target.closest('[data-tailor]'); if (tl) { const job = state.jobs.find(j => j.id === tl.dataset.tailor); if (!job) return; tl.textContent = 'Drafting...'; const d = await post('/api/tailor', { id: job.id }); tl.textContent = 'Cover Letter & Email'; if (d.ok) openTailorModal(job, d, false); else alert(d.error || 'Could not draft'); return; }
+  const fu = e.target.closest('[data-followup]'); if (fu) { const job = state.jobs.find(j => j.id === fu.dataset.followup); if (!job) return; const d = await post('/api/followup-draft', { id: job.id }); if (d.ok) openTailorModal(job, d, true); return; }
   const fl = e.target.closest('[data-fill]'); if (fl) { fl.textContent = 'Opening...'; const r = await post('/api/autofill', { id: fl.dataset.fill }); alert(r.ok ? (r.submitted ? 'Submitted!' : (r.blockedReason || 'Pre-filled in Chrome')) : (r.error || 'Error')); load(); return; }
 });
 document.addEventListener('change', async e => {
@@ -517,10 +650,50 @@ const server = http.createServer(async (req, res) => {
       return send(500, { ok: false, error: err?.message || "Could not generate draft" });
     }
   }
+  if (req.method === "OPTIONS" && url.pathname === "/api/add-job") {
+    res.writeHead(204, {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+    });
+    res.end();
+    return;
+  }
+  if (req.method === "GET" && url.pathname.startsWith("/api/cv/")) {
+    const safeFile = path.basename(decodeURIComponent(url.pathname.slice("/api/cv/".length)));
+    const full = path.join(TAILORED_DIR, safeFile);
+    if (!safeFile.endsWith(".pdf") || !fs.existsSync(full)) { res.writeHead(404); res.end("PDF not found"); return; }
+    res.writeHead(200, { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="${safeFile}"` });
+    fs.createReadStream(full).pipe(res);
+    return;
+  }
+  if (req.method === "POST" && url.pathname === "/api/tailor-pdf") {
+    try {
+      const b = await readJson(req);
+      const jobs = loadTracker();
+      const job = jobs.find((j) => j.id === b.id);
+      if (!job) return send(404, { ok: false, error: "Job not found" });
+      const resPdf = await generateTailoredCvPdf(job);
+      job.tailoredPdfFile = resPdf.fileName;
+      job.matchScore = resPdf.match.score;
+      job.matchedKeywords = resPdf.match.matched;
+      job.missingKeywords = resPdf.match.missing;
+      saveTracker(jobs);
+      return send(200, { ok: true, fileName: resPdf.fileName, match: resPdf.match });
+    } catch (err) {
+      return send(500, { ok: false, error: err?.message || "PDF generation failed" });
+    }
+  }
+  if (req.method === "POST" && url.pathname === "/api/followup-draft") {
+    const b = await readJson(req);
+    const job = loadTracker().find((j) => j.id === b.id);
+    if (!job) return send(404, { ok: false, error: "Job not found" });
+    return send(200, { ok: true, coverLetter: buildFollowUpDraft(job), provider: "follow-up-template", matched: [], missing: [], score: job.matchScore || 80 });
+  }
   if (req.method === "POST" && url.pathname === "/api/email-apply") {
     try {
       const b = await readJson(req);
-      return send(200, await sendEmailApplication({ jobId: b.jobId, to: b.to, subject: b.subject, body: b.body, dryRun: Boolean(b.dryRun) }));
+      return send(200, await sendEmailApplication({ jobId: b.jobId, to: b.to, subject: b.subject, body: b.body, attachCv: b.attachCv !== false, dryRun: Boolean(b.dryRun) }));
     } catch (err) {
       return send(400, { ok: false, error: err?.message || "Could not send email" });
     }
@@ -532,6 +705,12 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === "POST" && url.pathname === "/api/add-job") {
     const b = await readJson(req);
+    const rawUrl = String(b.applyUrl || "").trim();
+    if (rawUrl && !/^https?:\/\//i.test(rawUrl)) {
+      res.writeHead(400, { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" });
+      res.end(JSON.stringify({ ok: false, error: "Only http:// or https:// job URLs are allowed." }));
+      return;
+    }
     const jobs = loadTracker();
     const entry = {
       id: `job-${Date.now().toString(36)}`,
@@ -539,7 +718,7 @@ const server = http.createServer(async (req, res) => {
       title: String(b.title || "").trim(),
       location: String(b.location || "").trim(),
       portal: String(b.portal || "Manual").trim(),
-      applyUrl: String(b.applyUrl || "").trim(),
+      applyUrl: rawUrl,
       status: "Ready to Apply",
       matchScore: 80,
       createdAt: new Date().toISOString(),
@@ -547,7 +726,9 @@ const server = http.createServer(async (req, res) => {
     };
     jobs.unshift(entry);
     saveTracker(jobs);
-    return send(200, { ok: true, job: entry });
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" });
+    res.end(JSON.stringify({ ok: true, job: entry }));
+    return;
   }
   if (req.method === "POST" && url.pathname === "/api/status") {
     const b = await readJson(req);
@@ -639,7 +820,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   const displayHost = HOST === "0.0.0.0" ? "localhost (and your LAN IP on trusted Wi-Fi)" : HOST;
-  console.log(`Job Copilot Starter running at http://${displayHost}:${PORT}`);
+  console.log(`Local JobAgent running at http://${displayHost}:${PORT}`);
   if (HOST === "0.0.0.0") {
     console.log("Warning: Dashboard has no login wall. Use only on trusted home Wi-Fi or Tailscale — never expose publicly.");
   }

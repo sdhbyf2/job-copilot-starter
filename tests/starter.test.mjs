@@ -1,5 +1,5 @@
 /**
- * Job Copilot Starter — https://github.com/sdhbyf2/job-copilot-starter
+ * Local JobAgent — https://github.com/sdhbyf2/local-jobagent
  * @author @sdhbyf2
  * @license MIT
  */
@@ -10,7 +10,8 @@ import os from "node:os";
 import path from "node:path";
 import { classifyEmailOutcome } from "../scripts/gmail-sync.mjs";
 import { buildMimeEmail } from "../scripts/email-apply.mjs";
-import { scoreJobMatch, buildDeterministicDraft } from "../scripts/tailor.mjs";
+import { daysSince } from "../scripts/copilot-helpers.mjs";
+import { scoreJobMatch, buildDeterministicDraft, buildFollowUpDraft, buildTailoredCvHtml } from "../scripts/tailor.mjs";
 
 test("detects LinkedIn rejection token in raw HTML payload", () => {
   const res = classifyEmailOutcome(
@@ -145,7 +146,6 @@ test("scoreJobMatch and buildDeterministicDraft work for any profession", () => 
 test("classifies extra English and non-English rejection emails", () => {
   const cases = [
     ["Role update", "We are no longer considering your candidacy for this opening.", "hr@example.com"],
-    ["Position update", "This requisition has been closed by the hiring team.", "jobs@example.com"],
     ["Your application", "We feel you are not the right fit for this role right now.", "talent@example.com"],
     ["Bewerbung", "Leider können wir Ihnen aktuell keine Zusage geben.", "jobs@beispiel.de"],
     ["Candidature", "Malheureusement, nous ne pouvons pas donner suite à votre candidature.", "rh@exemple.fr"],
@@ -156,4 +156,54 @@ test("classifies extra English and non-English rejection emails", () => {
   for (const [subj, body, from] of cases) {
     assert.equal(classifyEmailOutcome(subj, body, from).kind, "Not Selected", `Failed for: ${subj}`);
   }
+});
+
+test("classifies closed and on-hold requisitions separately from personal rejections", () => {
+  assert.equal(
+    classifyEmailOutcome("Position update", "This requisition has been closed by the hiring team.", "jobs@example.com").kind,
+    "Closed / On Hold",
+  );
+  assert.equal(
+    classifyEmailOutcome("Role status", "The position is on hold until next quarter.", "hr@example.com").kind,
+    "Closed / On Hold",
+  );
+  assert.equal(
+    classifyEmailOutcome("Update", "The position has been filled internally.", "talent@example.com").kind,
+    "Closed / On Hold",
+  );
+});
+
+test("buildFollowUpDraft, daysSince, and buildTailoredCvHtml work safely", () => {
+  const tenDaysAgo = new Date(Date.now() - 10 * 86400000).toISOString();
+  assert.ok(daysSince(tenDaysAgo) >= 9 && daysSince(tenDaysAgo) <= 11);
+
+  const profile = {
+    fullName: "Sam <Taylor>",
+    email: "sam@example.org",
+    phone: "+44 7111 222333",
+    location: "Leeds, UK",
+    links: { linkedin: "https://linkedin.com/in/sam-taylor" },
+    preferences: { targetRoles: ["Finance Analyst"], searchKeywords: ["forecasting", "excel"] },
+    answers: {
+      summary: "Finance analyst focused on forecasting and budgeting.",
+      recentProjectOrAchievement: "Automated monthly variance reporting.",
+    },
+    experience: [{ role: "Analyst", company: "Oak Co", dates: "2023–2026", bullets: ["Built cash-flow dashboards"] }],
+  };
+  const job = {
+    company: "Riverbank",
+    title: "Senior Finance Analyst",
+    appliedAt: tenDaysAgo,
+    description: "Lead forecasting, excel modeling, and reporting.",
+  };
+
+  const fu = buildFollowUpDraft(job, profile);
+  assert.match(fu, /Riverbank/);
+  assert.match(fu, /Senior Finance Analyst/);
+
+  const html = buildTailoredCvHtml(job, profile);
+  assert.match(html, /Sam &lt;Taylor&gt;/);
+  assert.doesNotMatch(html, /Sam <Taylor>/);
+  assert.match(html, /forecasting/);
+  assert.match(html, /Built cash-flow dashboards/);
 });

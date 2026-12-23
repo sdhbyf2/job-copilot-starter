@@ -1,5 +1,5 @@
 /**
- * Job Copilot Starter — https://github.com/sdhbyf2/job-copilot-starter
+ * Local JobAgent — https://github.com/sdhbyf2/local-jobagent
  * @author @sdhbyf2
  * @license MIT
  */
@@ -26,6 +26,7 @@ export const APPLIED_STATUSES = [
   "Interview",
   "Interview Lost",
   "Not Selected",
+  "Closed / On Hold",
   "Email Bounced",
   "Offer",
 ];
@@ -122,6 +123,22 @@ export function getMasterCvPath(profile = loadProfile()) {
   if (!rel) return "";
   const full = path.isAbsolute(rel) ? rel : path.join(ROOT_DIR, rel);
   return fs.existsSync(full) ? full : "";
+}
+
+export function getPreferredCvPath(job = null, profile = loadProfile()) {
+  if (job?.tailoredPdfFile) {
+    const safeName = path.basename(String(job.tailoredPdfFile));
+    const tailored = path.join(TAILORED_DIR, safeName);
+    if (fs.existsSync(tailored)) return tailored;
+  }
+  return getMasterCvPath(profile);
+}
+
+export function daysSince(iso = "") {
+  if (!iso) return 0;
+  const ms = new Date(iso).getTime();
+  if (Number.isNaN(ms)) return 0;
+  return Math.max(0, Math.floor((Date.now() - ms) / 86400000));
 }
 
 export function pickAnswerForQuestion(question = "", job = {}, profile = loadProfile()) {

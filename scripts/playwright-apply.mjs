@@ -1,5 +1,5 @@
 /**
- * Job Copilot Starter — https://github.com/sdhbyf2/job-copilot-starter
+ * Local JobAgent — https://github.com/sdhbyf2/local-jobagent
  * @author @sdhbyf2
  * @license MIT
  */
@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   BROWSER_PROFILE_DIR,
-  getMasterCvPath,
+  getPreferredCvPath,
   loadProfile,
   pickAnswerForQuestion,
 } from "./copilot-helpers.mjs";
@@ -45,7 +45,7 @@ function buildUploadPayload(cvPath, profile) {
 export async function autofillJobInBrowser(job, { attemptSubmit = false } = {}) {
   if (!job?.applyUrl) return { ok: false, error: "Job has no apply URL." };
   const profile = loadProfile();
-  const cvPath = getMasterCvPath(profile);
+  const cvPath = getPreferredCvPath(job, profile);
   if (!cvPath) return { ok: false, error: "Master CV not found. Put your PDF in cv/ and set cv.masterFile in config/profile.json." };
 
   const { chromium } = await import("playwright");

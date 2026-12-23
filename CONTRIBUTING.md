@@ -1,4 +1,4 @@
-# Contributing to Job Copilot Starter
+# Contributing to Local JobAgent
 
 Thank you for helping improve this open-source, local-first job tracker!
 
