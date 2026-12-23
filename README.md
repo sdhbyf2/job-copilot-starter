@@ -160,7 +160,8 @@ The first time you click **Auto-Fill in Chrome**, Playwright opens a dedicated l
 | Command | Description |
 | --- | --- |
 | `npm start` | Start the local dashboard on `http://127.0.0.1:4456` |
-| `npm test` | Run the automated unit test suite (`14 / 14` checks) |
+| `npm run doctor` | Read-only preflight check (profile, CV, `.env.local` booleans, AI deprecation warnings, storage — never prints secrets) |
+| `npm test` | Run the automated unit test suite (`15 / 15` checks) |
 | `npm run discover` | Pull fresh local & remote jobs across Reed UK, NHS Jobs, Adzuna, RSS, Remotive, Arbeitnow, Himalayas & ATS boards |
 | `npm run tailor` | Test offline/AI match scoring & cover letter drafting from the CLI |
 | `npm run email-apply` | Send a direct SMTP application email with PDF CV attached |
@@ -193,8 +194,9 @@ Want a matching personal portfolio site with a **completely different light-firs
 
 ## Let an AI Agent Customize This Repo for You
 Want an AI coding agent (**Antigravity**, **Cursor**, **Claude Code**, **Codex**, **Windsurf**, or **VS Code Copilot**) to adapt this repo to your field, add job boards, or extend Playwright autofill?
-- [`AGENTS.md`](./AGENTS.md) — repo map, safety/privacy rules, and edit guide (auto-loaded by most agents)
+- [`AGENTS.md`](./AGENTS.md) — repo map, safety/privacy rules, and edit guide (auto-loaded via `CLAUDE.md`, `.github/copilot-instructions.md`, and `.cursor/rules/local-jobagent.mdc`)
 - [`AGENT_SETUP_GUIDE.md`](./AGENT_SETUP_GUIDE.md) — ready-to-paste prompts for initial setup, new job boards, ATS support, Gmail/IMAP tweaks, and building your portfolio
+- [`SECURITY.md`](./SECURITY.md) — local-first security model, binding rules, and vulnerability reporting
 
 ## Mobile Access & Free AI Plans (No Paid Subscription Needed)
 Want to use the tracker on your **phone** (home Wi-Fi `HOST=0.0.0.0`, Tailscale, or Android Termux) or customize the repo with **zero paid AI plan** (free tiers, local **Ollama**, and what to do if a free rate limit/`429` hits)?

@@ -12,6 +12,7 @@ import { classifyEmailOutcome } from "../scripts/gmail-sync.mjs";
 import { buildMimeEmail } from "../scripts/email-apply.mjs";
 import { daysSince, pickAnswerForQuestion } from "../scripts/copilot-helpers.mjs";
 import { parseReedNextData, parseNhsJobsHtml, parseRssOrAtom, extractUkCity, isUkSearch } from "../scripts/discover.mjs";
+import { runDoctor } from "../scripts/doctor.mjs";
 import {
   scoreJobMatch,
   buildDeterministicDraft,
@@ -464,4 +465,35 @@ test("discovers local blue-collar, trades, hospitality, retail, and care jobs vi
   assert.equal(rss.length, 1);
   assert.equal(rss[0].company, "Sparky Trades Ltd");
   assert.equal(rss[0].applyUrl, "https://example.org/jobs/elec-1");
+});
+
+test("runDoctor checks readiness and deprecated models without ever leaking secrets", () => {
+  const secretKey = "FAKE_TEST_API_KEY_NEVER_PRINT_123456";
+  const secretPass = "my-secret-app-password-xyz";
+  const report = runDoctor({
+    env: {
+      HOST: "127.0.0.1",
+      GMAIL_USER: "private@example.org",
+      GMAIL_APP_PASSWORD: secretPass,
+      OPENAI_API_KEY: secretKey,
+      OPENAI_MODEL_FAST: "gpt-4o-mini",
+      AI_PROVIDER_ORDER: "openai",
+    },
+    profile: {
+      fullName: "Alex Example",
+      email: "alex@example.org",
+      links: { linkedin: "https://linkedin.com/in/alex-example" },
+      preferences: { searchKeywords: ["warehouse"] },
+      answers: { summary: "Experienced warehouse operative." },
+    },
+    aiPrefs: {},
+  });
+  const blob = JSON.stringify(report);
+  assert.equal(report.ok, true);
+  assert.ok(!blob.includes(secretKey), "Secret API key leaked in doctor output");
+  assert.ok(!blob.includes(secretPass), "Secret App Password leaked in doctor output");
+  assert.ok(!blob.includes("private@example.org"), "Private email leaked in doctor output");
+  const aiCheck = report.checks.find((c) => c.name === "AI routing");
+  assert.equal(aiCheck.status, "warn");
+  assert.match(aiCheck.detail, /gpt-4o-mini.*gpt-6-luna/i);
 });

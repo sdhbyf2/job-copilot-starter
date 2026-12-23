@@ -16,6 +16,9 @@ You are helping a user customize and operate **Local JobAgent**, a local-first, 
 - `scripts/email-apply.mjs` — Zero-dependency TLS SMTP sender with multipart MIME PDF attachment and daily cap.
 - `scripts/gmail-sync.mjs` — Zero-dependency TLS IMAP scanner (Gmail, Outlook, Yahoo, iCloud, Fastmail, custom) classifying replies across 20+ ATS/boards (including LinkedIn HTML tracking tokens, Indeed, Reed, NHS Jobs, Trac, EN/DE/FR/ES/NL/PT) into `Awaiting Response`, `Interview`, `Assessment`, `Offer`, `Interview Lost`, `Not Selected`, `Closed / On Hold`, and `Email Bounced`.
 - `scripts/playwright-apply.mjs` — Persistent Chrome Playwright autofiller (`local_storage_records/browser_profile/`) that uploads the CV (optional when a role has no file input), fills factual fields + written answers, and pauses cleanly at CAPTCHAs/logins.
+- `scripts/doctor.mjs` — Read-only preflight check (`npm run doctor`) verifying Node, profile placeholders, CV path, `.env.local` booleans, Discovery sources, AI deprecation warnings, server binding, Playwright, and storage permissions without ever printing secrets.
+- `CLAUDE.md`, `.github/copilot-instructions.md`, `.cursor/rules/local-jobagent.mdc` — Auto-discovery pointers directing Claude Code, GitHub Copilot, and Cursor to this file.
+- `SECURITY.md` — Local-first security model and vulnerability reporting instructions.
 - `tests/starter.test.mjs` — Node built-in test suite (`npm test`).
 - `extension/` — Lightweight Manifest V3 Chrome extension (`Save Job` popup clipping title, URL, selected JD, and `mailto:` email strictly to `127.0.0.1:4456/api/add-job`).
 - `Dockerfile`, `docker-compose.yml`, `.dockerignore` — Lightweight `node:22-alpine` container for self-hosting (dashboard, discovery, drafts, SMTP/IMAP, AI routing; skips browser binary download).
@@ -42,8 +45,10 @@ You are helping a user customize and operate **Local JobAgent**, a local-first, 
 
 ## Verification Commands
 ```bash
+npm run doctor
 npm test
 node --check scripts/copilot-helpers.mjs
+node --check scripts/doctor.mjs
 node --check scripts/discover.mjs
 node --check scripts/tailor.mjs
 node --check scripts/email-apply.mjs

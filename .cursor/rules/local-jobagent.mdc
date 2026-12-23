@@ -1,0 +1,11 @@
+---
+description: Local JobAgent rules — read AGENTS.md for project map, safety, and verification
+alwaysApply: true
+---
+
+Read and follow `AGENTS.md` as the single source of truth before editing files or running commands.
+
+- Never read, print, commit, or push `.env.local`, API keys, App Passwords, `config/ai-preferences.json`, `cv/`, or `local_storage_records/`.
+- Never bypass CAPTCHAs, login walls, or anti-bot checks.
+- Keep zero-dependency `$0` offline fallbacks and blue-collar + white-collar support intact.
+- Run `npm test` and `node --check <file>` after editing any `.mjs` file.
