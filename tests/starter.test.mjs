@@ -141,3 +141,19 @@ test("scoreJobMatch and buildDeterministicDraft work for any profession", () => 
   assert.match(draft, /Cut warehouse turnaround times/);
   assert.doesNotMatch(draft, /\{company\}|\{role\}/);
 });
+
+test("classifies extra English and non-English rejection emails", () => {
+  const cases = [
+    ["Role update", "We are no longer considering your candidacy for this opening.", "hr@example.com"],
+    ["Position update", "This requisition has been closed by the hiring team.", "jobs@example.com"],
+    ["Your application", "We feel you are not the right fit for this role right now.", "talent@example.com"],
+    ["Bewerbung", "Leider können wir Ihnen aktuell keine Zusage geben.", "jobs@beispiel.de"],
+    ["Candidature", "Malheureusement, nous ne pouvons pas donner suite à votre candidature.", "rh@exemple.fr"],
+    ["Postulación", "Lamentablemente no continuaremos con tu proceso.", "rrhh@ejemplo.es"],
+    ["Sollicitatie", "Helaas hebben wij besloten om met andere kandidaten verder te gaan.", "hr@voorbeeld.nl"],
+    ["Candidatura", "Infelizmente decidimos seguir com outro candidato.", "rh@exemplo.pt"],
+  ];
+  for (const [subj, body, from] of cases) {
+    assert.equal(classifyEmailOutcome(subj, body, from).kind, "Not Selected", `Failed for: ${subj}`);
+  }
+});

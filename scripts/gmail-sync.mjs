@@ -208,9 +208,12 @@ function parseImapBlocks(raw = "") {
 const GENERIC_DOMAINS = new Set([
   "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com",
   "linkedin.com", "indeed.com", "reed.co.uk", "totaljobs.com", "cv-library.co.uk",
-  "greenhouse.io", "ashbyhq.com", "lever.co", "workable.com", "myworkday.com",
-  "smartrecruiters.com", "bamboohr.com", "teamtailor.com", "pinpointhq.com", "dover.com",
-  "greenhouse-mail.io", "icims.com", "jobvite.com", "recruitee.com",
+  "glassdoor.com", "ziprecruiter.com", "wellfound.com",
+  "greenhouse.io", "ashbyhq.com", "lever.co", "workable.com", "workablemail.com",
+  "myworkday.com", "smartrecruiters.com", "bamboohr.com", "teamtailor.com",
+  "pinpointhq.com", "dover.com", "greenhouse-mail.io", "icims.com", "jobvite.com",
+  "recruitee.com", "breezy.hr", "comeet-notifications.com", "ceipalmail.com",
+  "broadbean.net", "rippling.com", "jazzhr.com", "successfactors.com", "taleo.net",
 ]);
 
 function extractDomain(addr = "") {
@@ -325,11 +328,11 @@ export function classifyEmailOutcome(subject = "", body = "", from = "", rawPayl
     return { kind: "Confirmation", reason: "Application received — awaiting recruiter response" };
   }
   const isRej =
-    /\bunfortunately\b|\bregret to inform\b|\bnot be moving forward\b|\bwill not be progressing\b|\bnot progressing\b|\bwon't be proceeding\b|\bwont be proceeding\b|\bnot be advancing\b|\bwill not be advancing\b|\bdecided not to proceed\b|\bdecided not to move forward\b|\bdecided not to take your application\b|\bdecided to move forward with other\b|\bunsuccessful\b|\bnot selected\b|\bresume was not selected\b|\bnot selected for the next stage\b|\bnot an ideal fit\b|\bisn't an ideal fit\b|\bother candidates\b|\bmore closely match\b|\bcloser match\b|\bposition has been filled\b|\brole has been filled\b|\bpursuing other candidates\b|\bwon't be moving forward\b|\bwont be moving forward\b|\bno longer moving forward\b|\bunable to offer you\b|\bnot taking your application further\b|\bwe are unable to progress\b|\bcannot proceed\b|\bnot a match at this time\b|\bunable to provide sponsorship\b|\bnot able to sponsor\b|\bnot shortlisted\b|\bunable to shortlist\b/i.test(text);
+    /\bunfortunately\b|\bregret to inform\b|\bnot be moving forward\b|\bwill not be progressing\b|\bnot progressing\b|\bwon't be proceeding\b|\bwont be proceeding\b|\bnot be advancing\b|\bwill not be advancing\b|\bno longer considering\b|\bwill not be selecting\b|\bdecided not to proceed\b|\bdecided not to move forward\b|\bdecided not to take your application\b|\bdecided to move forward with other\b|\bdecided to pursue other\b|\bdecided not to hire\b|\bclosed this position\b|\bclosed the role\b|\bcancelled the role\b|\brequisition has been closed\b|\brole is on hold\b|\bposition is on hold\b|\bwe have filled\b|\bpassed on your application\b|\bnot a strong match\b|\bnot the right fit\b|\bwon't be able to offer\b|\bunsuccessful\b|\bnot selected\b|\bresume was not selected\b|\bnot selected for the next stage\b|\bnot an ideal fit\b|\bisn't an ideal fit\b|\bother candidates\b|\bmore closely match\b|\bcloser match\b|\bposition has been filled\b|\brole has been filled\b|\bpursuing other candidates\b|\bwon't be moving forward\b|\bwont be moving forward\b|\bno longer moving forward\b|\bunable to offer you\b|\bnot taking your application further\b|\bwe are unable to progress\b|\bcannot proceed\b|\bnot a match at this time\b|\bunable to provide sponsorship\b|\bnot able to sponsor\b|\bnot shortlisted\b|\bunable to shortlist\b|\bleider\b|\babsage\b|\bmalheureusement\b|\bne pouvons pas donner suite\b|\blamentablemente\b|\bno continuaremos\b|\bhelaas\b|\binfelizmente\b/i.test(text);
   if (isRej && !/\bunable to (?:personally )?(?:speak|reply|respond|reach out) (?:with|to) every\b|\bif you (?:have|do) not hear(?:d)? back\b/i.test(text)) {
     const postInterview =
       /\bafter (?:our |your |the )?(?:interview|call|chat|conversation|speaking with|meeting)\b|\bfollowing (?:our |your |the )?(?:interview|call|chat|conversation|technical|final)\b|\bthank(?:s| you) for (?:taking the time to )?(?:speaking|meeting|interviewing|chatting)\b|\binterview feedback\b/i.test(text);
-    const reason = pickSentence(/unfortunately|regret|not moving forward|not progressing|won't be proceeding|wont be proceeding|not advancing|not selected|not an ideal fit|isn't an ideal fit|other candidates|sponsorship|more closely|filled|feedback|unsuccessful|shortlist|unable to/i) || subj.slice(0, 140);
+    const reason = pickSentence(/unfortunately|regret|not moving forward|not progressing|won't be proceeding|wont be proceeding|not advancing|no longer considering|not selected|not an ideal fit|isn't an ideal fit|not the right fit|not a strong match|on hold|closed|cancelled|other candidates|sponsorship|more closely|filled|feedback|unsuccessful|shortlist|unable to|leider|absage|malheureusement|lamentablemente|helaas|infelizmente/i) || subj.slice(0, 140);
     return { kind: postInterview ? "Interview Lost" : "Not Selected", reason: reason.slice(0, 220) };
   }
   if (/\b(?:interview invitation|invite you to (?:an |a )?(?:interview|call|chat)|schedule (?:your |an |a )?(?:interview|call|chat|meeting)|interview (?:is |has been )?(?:scheduled|confirmed)|screening call|intro(?:ductory)? call|technical interview|hiring manager (?:call|interview)|calendly\.com|google meet|zoom\.us\/j\/|teams\.microsoft\.com|like to arrange a call)\b/i.test(text) && !/\bthank(?:s| you) for applying\b/i.test(subj)) {
@@ -438,7 +441,7 @@ export async function syncEmailOutcomes({ dryRun = false, sinceDate } = {}) {
         }
       } catch {}
     }
-    const candidates = headers.filter((h) => /application|applied|interview|assessment|offer|candidate|recruiting|talent|hiring|careers|unfortunately|update|status|thank you|thanks for|greenhouse|ashby|lever|workday|pinpoint|dover|undeliverable|delivery status|mailer-daemon|postmaster/i.test(`${h.from} ${h.subject}`));
+    const candidates = headers.filter((h) => /application|applied|interview|assessment|offer|candidate|candidacy|recruiting|talent|hiring|careers|unfortunately|update|status|thank you|thanks for|linkedin|indeed|reed|totaljobs|cv-library|glassdoor|ziprecruiter|wellfound|greenhouse|ashby|lever|workday|workable|smartrecruiters|bamboohr|teamtailor|pinpoint|dover|icims|jobvite|recruitee|breezy|ceipal|successfactors|taleo|rippling|jazzhr|comeet|broadbean|undeliverable|delivery status|mailer-daemon|postmaster|leider|absage|malheureusement|lamentablemente|helaas|infelizmente/i.test(`${h.from} ${h.subject}`));
     const bodyMap = new Map();
     const rawMap = new Map();
     for (let i = 0; i < candidates.length; i += 20) {

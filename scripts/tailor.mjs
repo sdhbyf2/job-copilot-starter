@@ -126,9 +126,9 @@ async function tryFreeAiDraft(job, profile, match) {
     }
   }
 
-  // 2) Groq free tier
+  // 2) Groq free tier (verify active IDs at https://console.groq.com/docs/models)
   if (process.env.GROQ_API_KEY) {
-    const model = process.env.GROQ_MODEL || "llama-3.1-8b-instant";
+    const model = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
     const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
@@ -142,9 +142,9 @@ async function tryFreeAiDraft(job, profile, match) {
     }
   }
 
-  // 3) Gemini free tier
+  // 3) Gemini free tier (verify active Flash ID at https://aistudio.google.com)
   if (process.env.GEMINI_API_KEY) {
-    const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+    const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
     const r = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
       {

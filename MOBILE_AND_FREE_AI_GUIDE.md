@@ -66,17 +66,41 @@ Everything in `scripts/` uses plain Node.js and Playwright. You do **not** need 
 | **Ollama (local offline models)** | Free forever | **Zero API limits** (uses your RAM/GPU) | Unlimited private coding & writing — e.g. `ollama pull qwen2.5-coder:7b` or `llama3.2` with VS Code **Continue** / **Aider** |
 | **Web Chat Free Tiers** (Gemini, ChatGPT, Claude) | Free | Rolling message cap | Copy-pasting files or prompts from `AGENT_SETUP_GUIDE.md` & `PORTFOLIO_BUILD_GUIDE.md` |
 
-### 3. How to Add Local / Free AI Safely (Optional)
-If you want to connect an optional AI helper later (e.g., for automatic cover-letter drafting inside `scripts/`):
-- Put keys **only** in `.env.local` (never hardcode or commit them).
-- Give your agent this prompt:
-  ```text
-  Read AGENTS.md. Add an optional AI helper with provider fallback:
-  1) Try local Ollama (http://127.0.0.1:11434) if OLLAMA_MODEL is set
-  2) Otherwise fall back to the free-tier API key in .env.local if present
-  3) On HTTP 429 / quota exceeded / timeout, fall back cleanly to config/profile.json
-     static answers without crashing or losing user data.
-  ```
+### 3. Step-by-Step Free Account Setup (Built Into `scripts/tailor.mjs`)
+Free-tier enhancement is **already built in** — `scripts/tailor.mjs` tries providers in order and automatically falls back to a **\$0 offline deterministic draft** on timeout, missing key, or HTTP `429` rate limits:
+
+1. **Option 1 — Local Ollama (Best Privacy, Unlimited, Offline)**
+   - Install from https://ollama.com/
+   - Pull a lightweight model in your terminal:
+     ```bash
+     ollama pull llama3.2
+     ```
+   - Add to `.env.local`:
+     ```env
+     OLLAMA_URL=http://127.0.0.1:11434
+     OLLAMA_MODEL=llama3.2
+     ```
+2. **Option 2 — Groq Free Tier (Fast Cloud Fallback)**
+   - Create a free account at https://console.groq.com/ and generate an API key.
+   - Check active free-tier text models at https://console.groq.com/docs/models (older Llama IDs may be enterprise-only; `openai/gpt-oss-20b` is a common free-tier default).
+   - Add to `.env.local`:
+     ```env
+     GROQ_API_KEY=gsk_your_key_here
+     GROQ_MODEL=openai/gpt-oss-20b
+     ```
+3. **Option 3 — Google AI Studio / Gemini Free Tier (No Credit Card Required)**
+   - Sign in at https://aistudio.google.com/ and click **Get API key** (no billing card needed for free-tier Flash models).
+   - Check the current Flash / Flash-Lite model ID in the AI Studio dropdown (Google rotates model versions periodically; e.g. `gemini-3.8-flash`).
+   - Add to `.env.local`:
+     ```env
+     GEMINI_API_KEY=your_key_here
+     GEMINI_MODEL=gemini-3.8-flash
+     ```
+   - **Privacy note:** On Google AI Studio's free tier, prompts may be used to improve Google products — avoid pasting confidential info or passwords.
+4. **Option 4 — Zero AI Forever**
+   - Leave all three keys blank. `scripts/tailor.mjs` still computes keyword match scores (`40–98%`), matched/missing keyword chips, and clean first-person cover-letter drafts purely from your `config/profile.json` — and attaches your Master CV PDF from `cv/`.
+
+*(Never commit `.env.local` or paste API keys into chat, code, or screenshots.)*
 
 ---
 
