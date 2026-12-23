@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Save to Local JobAgent</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      width: 340px;
+      padding: 14px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0d1210;
+      color: #edf2ee;
+      font-size: 12.5px;
+    }
+    h1 { font-size: 13.5px; margin: 0 0 10px; color: #c9b58d; letter-spacing: 0.03em; }
+    label { display: block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #8fa098; margin: 7px 0 3px; }
+    input, textarea {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid #24302c;
+      background: #080b0a;
+      color: #edf2ee;
+      font: inherit;
+      font-size: 12px;
+    }
+    textarea { resize: vertical; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    button {
+      width: 100%;
+      margin-top: 10px;
+      padding: 8px 12px;
+      border-radius: 7px;
+      border: 1px solid #c9b58d;
+      background: #c9b58d;
+      color: #0b0f0e;
+      font-weight: 700;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.6; cursor: default; }
+    #status { margin-top: 8px; font-size: 11.5px; min-height: 16px; color: #8fa098; }
+    .ok { color: #4ade80 !important; }
+    .err { color: #f87171 !important; }
+    .hint { font-size: 10.5px; color: #6e7f78; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <h1>LOCAL JOBAGENT &middot; SAVE JOB</h1>
+  <form id="f">
+    <label for="title">Role Title *</label>
+    <input id="title" required placeholder="e.g. Forklift Driver / Analyst" />
+    <div class="row">
+      <div>
+        <label for="company">Company *</label>
+        <input id="company" required placeholder="Employer" />
+      </div>
+      <div>
+        <label for="portal">Portal</label>
+        <input id="portal" placeholder="Reed / Indeed" />
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label for="location">Location</label>
+        <input id="location" placeholder="City / Remote" />
+      </div>
+      <div>
+        <label for="email">Contact Email</label>
+        <input id="email" type="email" placeholder="Optional" />
+      </div>
+    </div>
+    <label for="url">Application URL</label>
+    <input id="url" type="url" />
+    <label for="desc">Job Description (highlight text before clicking to auto-fill)</label>
+    <textarea id="desc" rows="3" placeholder="Optional — used for match score, cover letter & tailored PDF CV"></textarea>
+    <button type="submit" id="save">Save to Ready Queue</button>
+    <div id="status"></div>
+    <div class="hint">Sends only to your local server at <code>127.0.0.1:4456</code>.</div>
+  </form>
+  <script src="popup.js"></script>
+</body>
+</html>

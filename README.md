@@ -31,7 +31,8 @@ Works for **any profession** (operations, finance, healthcare, design, marketing
 | Screening Q&amp;A + Interview Prep per role (offline or AI) | No | Paid | **Yes** |
 | Follow-up reminders (`7d`/`14d`) + 1-click follow-up draft | No | Paid | **Yes** |
 | Response-rate **Insights** (by portal & keyword) + `Closed / On Hold` | No | Paid | **Yes** |
-| 1-click **Save Job** bookmarklet + IMAP provider presets | No | Paid | **Yes** |
+| 1-click **Save Job** Chrome extension (MV3) + bookmarklet + IMAP presets | No | Paid | **Yes (localhost-only, zero tracking)** |
+| Self-hosted **Docker** (`docker compose up`) or plain `npm start` | — | No | **Yes (`node:22-alpine`, ~0 extra setup)** |
 | Read-only **Settings** tab + 1-click **Test IMAP Connection** | No | — | **Yes** |
 | Works for any profession via `config/profile.json` | Manual | Yes | **Yes** |
 | Responsive full-width table + mobile card layout | Poor | Varies | **Yes** |
@@ -180,6 +181,10 @@ The first time you click **Auto-Fill in Chrome**, Playwright opens a dedicated l
 | Form pauses at CAPTCHA or sign-in | By design — complete the CAPTCHA or sign in manually inside the open Chrome tab, click Submit, then update the status in the dashboard. |
 
 ---
+
+## Chrome Extension (Manifest V3) & Docker (Optional)
+- **Chrome Extension ([`extension/`](./extension/README.md)):** Open `chrome://extensions/` → enable **Developer mode** → **Load unpacked** → select `extension/`. Clips role title, URL, highlighted job description, and any `mailto:` contact email straight to `http://127.0.0.1:4456/api/add-job`. Zero tracking, zero external permissions.
+- **Docker (`docker-compose.yml`):** Run `docker compose up -d --build` for a lightweight self-hosted container (dashboard, multi-board Discovery, Cover Letter/Prep drafts, SMTP Apply, IMAP Sync, and live AI Routing). Binds to `127.0.0.1:4456` by default; for Playwright Chrome autofill & Tailored PDF CV rendering, run `npm start` directly on your machine.
 
 ## Build Your Own Portfolio Website (No Chatbot)
 Want a matching personal portfolio site with a **completely different light-first editorial design** (zero chatbot, zero backend, free hosting on Vercel/Netlify/GitHub Pages)? See:

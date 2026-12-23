@@ -1,0 +1,19 @@
+services:
+  local-jobagent:
+    build: .
+    container_name: local-jobagent
+    restart: unless-stopped
+    # Binds to localhost on the host by default (safe — no login wall inside dashboard).
+    # Change to "4456:4456" only on a trusted private home Wi-Fi or Tailscale network.
+    ports:
+      - "127.0.0.1:4456:4456"
+    environment:
+      - HOST=0.0.0.0
+      - JOB_COPILOT_PORT=4456
+    env_file:
+      - path: .env.local
+        required: false
+    volumes:
+      - ./config:/app/config
+      - ./cv:/app/cv
+      - ./local_storage_records:/app/local_storage_records

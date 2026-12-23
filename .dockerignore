@@ -1,0 +1,13 @@
+.git
+node_modules
+.env
+.env.local
+.env.*
+!.env.example
+local_storage_records
+config/ai-preferences.json
+docs
+extension
+tests
+*.log
+*.zip
