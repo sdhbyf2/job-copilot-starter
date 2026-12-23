@@ -1,3 +1,8 @@
+/**
+ * Job Copilot Starter — https://github.com/sdhbyf2/job-copilot-starter
+ * @author @sdhbyf2
+ * @license MIT
+ */
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -119,6 +124,9 @@ function renderAppHtml() {
   <section id="tab-add" class="panel hide"></section>
   <section id="tab-profile" class="panel hide"></section>
 </div>
+<footer style="text-align:center;font-size:11.5px;color:var(--muted);padding:0 16px 24px;">
+  Job Copilot Starter &middot; Built by <a class="link" href="https://github.com/sdhbyf2/job-copilot-starter" target="_blank" rel="noopener noreferrer">@sdhbyf2</a> &middot; MIT License
+</footer>
 <script>
 const APPLIED = ['Awaiting Response','Interview','Assessment','Offer','Interview Lost','Not Selected','Email Bounced'];
 let state = { jobs: [], profile: {}, tab: 'applied', statusFilter: '', q: '', sort: 'newest', qSearch: '', qPortal: '', expanded: {} };

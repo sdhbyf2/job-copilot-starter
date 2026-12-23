@@ -1,3 +1,8 @@
+/**
+ * Job Copilot Starter — https://github.com/sdhbyf2/job-copilot-starter
+ * @author @sdhbyf2
+ * @license MIT
+ */
 import { fileURLToPath } from "node:url";
 import { loadEnvLocal, loadProfile, loadTracker, saveTracker, normalizeCompany, stripHtml } from "./copilot-helpers.mjs";
 

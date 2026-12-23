@@ -4,6 +4,13 @@
   "version": "1.0.0",
   "type": "module",
   "description": "Portable, role-agnostic local Job Application Copilot with responsive Applied Roles tracker, Gmail IMAP outcome sync, Gmail SMTP email apply, and Playwright browser autofill.",
+  "author": "sdhbyf2 (https://github.com/sdhbyf2)",
+  "license": "MIT",
+  "homepage": "https://github.com/sdhbyf2/job-copilot-starter",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sdhbyf2/job-copilot-starter.git"
+  },
   "scripts": {
     "start": "node scripts/server.mjs",
     "serve": "node scripts/server.mjs",
