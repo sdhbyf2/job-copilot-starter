@@ -12,7 +12,7 @@ Works for **any profession** (operations, finance, healthcare, design, marketing
 
 ![Local JobAgent — Live Walkthrough (fictional sample data)](./docs/demo.gif)
 
-*(Animated walkthrough shown with fictional sample data — zero personal data is bundled in this repository. Static previews: [Desktop](./docs/preview-desktop.png) · [Mobile](./docs/preview-mobile.png).)*
+*(Animated v1.3.2 walkthrough shown with fictional sample data — Applied Roles, Ready Queue, HTTP 404 failover modal, Insights, live `/models` discovery, and deprecation warnings. Static previews: [Desktop](./docs/preview-desktop.png) · [Mobile](./docs/preview-mobile.png).)*
 
 ---
 
@@ -26,6 +26,7 @@ Works for **any profession** (operations, finance, healthcare, design, marketing
 | Direct SMTP email apply with CV PDF attachment | No | No | **Yes (zero dependencies)** |
 | Multi-board free discovery (Remotive, Arbeitnow, Himalayas + ATS) | No | Paid | **Yes (no logins)** |
 | Keyword match score + cover letter drafts (`$0` offline or any AI) | No | Paid | **Yes (Ollama / OpenAI / Claude / OpenRouter / Groq / Gemini)** |
+| Deprecation-proof AI routing (`fast`/`strong` tiers, live `/models`, warnings) | No | No | **Yes (1-click swap, `404`/`429` cooldown, `Test AI Routing`)** |
 | Per-job tailored PDF CV generator (Playwright + anti-hallucination guard) | No | Paid | **Yes (local, zero extra deps)** |
 | Screening Q&amp;A + Interview Prep per role (offline or AI) | No | Paid | **Yes** |
 | Follow-up reminders (`7d`/`14d`) + 1-click follow-up draft | No | Paid | **Yes** |
