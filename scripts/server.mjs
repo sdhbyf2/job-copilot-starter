@@ -84,6 +84,11 @@ function renderAppHtml() {
   .box { background:#0c1210; border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:12px; }
   .box-t { font-size:10.5px; font-weight:700; text-transform:uppercase; color:var(--accent); margin-bottom:5px; }
   .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .kv-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:14px; }
+  .kv { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:10px 12px; min-width:0; }
+  .kv.full { grid-column:1 / -1; }
+  .kv-k { font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
+  .kv-v { font-size:12.5px; font-weight:600; color:var(--text); margin-top:3px; overflow-wrap:anywhere; }
   .field { display:flex; flex-direction:column; gap:5px; font-size:12px; }
   .field label { color:var(--muted); font-weight:600; }
   .hide { display:none; }
@@ -95,7 +100,7 @@ function renderAppHtml() {
     .nav-btn { padding:5px 8px; font-size:11.5px; }
     .brand { font-size:12px; margin-right:2px; }
     .kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
-    .drawer-grid, .form-grid { grid-template-columns:1fr; }
+    .drawer-grid, .form-grid, .kv-grid { grid-template-columns:1fr; }
     .toolbar { flex-wrap:wrap; }
     .toolbar select { flex:1 1 140px; max-width:none; }
     .toolbar-meta { flex-basis:100%; }
@@ -129,7 +134,7 @@ function renderAppHtml() {
 </footer>
 <script>
 const APPLIED = ['Awaiting Response','Interview','Assessment','Offer','Interview Lost','Not Selected','Email Bounced'];
-let state = { jobs: [], profile: {}, tab: 'applied', statusFilter: '', q: '', sort: 'newest', qSearch: '', qPortal: '', expanded: {} };
+let state = { jobs: [], profile: {}, tab: 'applied', statusFilter: '', q: '', sort: 'newest', qSearch: '', qPortal: '', editingProfile: false, expanded: {} };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm = j => APPLIED.includes(j.status) ? j.status : (j.status === 'Applied' ? 'Awaiting Response' : j.status);
 
@@ -276,7 +281,36 @@ function renderProfile() {
   const ans = p.answers || {};
   const links = p.links || {};
   const cv = p.cv || {};
-  el.innerHTML = '<h2 class="title">My Profile &amp; Job Search Preferences</h2><p class="sub">Stored locally in <code>config/profile.json</code>. Used for discovery, Playwright autofill, and open-ended answers.</p>' +
+  if (!state.editingProfile) {
+    const rows = [
+      ['Full Name', p.fullName || 'Not set'],
+      ['Email', p.email || 'Not set'],
+      ['Phone', p.phone || 'Not set'],
+      ['Location', [p.city, p.postcode, p.country].filter(Boolean).join(', ') || 'Not set'],
+      ['Search Location', pref.searchLocation || 'Not set'],
+      ['Salary / Notice', [pref.salaryExpectation, pref.noticePeriod].filter(Boolean).join(' · ') || 'Not set'],
+      ['LinkedIn / Portfolio / GitHub', [links.linkedin, links.portfolio, links.github].filter(Boolean).join(' · ') || 'Not set', true],
+      ['Master CV File', cv.masterFile || 'Not set'],
+      ['Upload Filename', cv.uploadFilename || 'Not set'],
+      ['Search Keywords', (pref.searchKeywords || []).join(', ') || 'Not set', true],
+      ['Exclude Keywords', (pref.excludeKeywords || []).join(', ') || 'None', true],
+      ['Personal Summary', ans.summary || 'Not set', true],
+      ['Motivation Template', ans.motivation || 'Not set', true],
+      ['Recent Project / Achievement', ans.recentProjectOrAchievement || 'Not set', true],
+      ['Stakeholder / Client Example', ans.stakeholderExample || 'Not set', true],
+    ];
+    el.innerHTML =
+      '<div class="row-between"><div><h2 class="title">My Profile &amp; Job Search Preferences</h2><p class="sub">Stored locally in <code>config/profile.json</code>. Click <strong>Edit Profile</strong> to update.</p></div>' +
+      '<button class="btn primary" id="prof-edit-btn">Edit Profile</button></div>' +
+      '<div class="kv-grid">' + rows.map(([k, v, full]) =>
+        '<div class="kv' + (full ? ' full' : '') + '"><div class="kv-k">' + esc(k) + '</div><div class="kv-v" style="color:' + (v === 'Not set' ? 'var(--muted)' : 'var(--text)') + '">' + esc(v) + '</div></div>'
+      ).join('') + '</div>';
+    el.querySelector('#prof-edit-btn').onclick = () => { state.editingProfile = true; renderProfile(); };
+    return;
+  }
+  el.innerHTML =
+    '<div class="row-between"><div><h2 class="title">Edit My Profile &amp; Preferences</h2><p class="sub">Changes save locally to <code>config/profile.json</code>.</p></div>' +
+    '<button class="btn" id="prof-cancel-top">Cancel</button></div>' +
     '<form id="prof-form" class="form-grid">' +
       '<div class="field"><label>Full Name</label><input name="fullName" value="' + esc(p.fullName||'') + '"/></div>' +
       '<div class="field"><label>Email</label><input name="email" type="email" value="' + esc(p.email||'') + '"/></div>' +
@@ -298,12 +332,15 @@ function renderProfile() {
       '<div class="field" style="grid-column:1/-1"><label>Motivation Template (supports {company} and {role})</label><textarea rows="2" name="motivation">' + esc(ans.motivation||'') + '</textarea></div>' +
       '<div class="field" style="grid-column:1/-1"><label>Recent Project / Achievement</label><textarea rows="3" name="recentProjectOrAchievement">' + esc(ans.recentProjectOrAchievement||'') + '</textarea></div>' +
       '<div class="field" style="grid-column:1/-1"><label>Stakeholder / Client Example</label><textarea rows="2" name="stakeholderExample">' + esc(ans.stakeholderExample||'') + '</textarea></div>' +
-      '<div style="grid-column:1/-1"><button class="btn solid" type="submit">Save Profile</button></div>' +
+      '<div style="grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn solid" type="submit">Save Profile</button><button class="btn" type="button" id="prof-cancel-btn">Cancel</button></div>' +
     '</form>';
+  el.querySelector('#prof-cancel-top').onclick = () => { state.editingProfile = false; renderProfile(); };
+  el.querySelector('#prof-cancel-btn').onclick = () => { state.editingProfile = false; renderProfile(); };
   el.querySelector('#prof-form').onsubmit = async e => {
     e.preventDefault();
     const fd = Object.fromEntries(new FormData(e.target).entries());
     await post('/api/profile', fd);
+    state.editingProfile = false;
     alert('Profile saved to config/profile.json');
     load();
   };
