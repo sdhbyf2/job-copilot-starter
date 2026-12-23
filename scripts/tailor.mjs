@@ -24,6 +24,9 @@ const STOP_WORDS = new Set([
   "apply", "based", "benefits", "build", "company", "experience", "flexible", "hybrid",
   "ideal", "impact", "join", "knowledge", "london", "office", "opportunity", "remote",
   "work", "with", "that", "this", "from", "have", "will", "your", "into", "more", "what",
+  "busy", "seeking", "preferred", "essential", "desirable", "available", "full-time", "part-time",
+  "permanent", "temporary", "immediate", "good", "excellent", "ability", "must", "need", "needs",
+  "handling", "plus", "very", "well", "own", "join", "local", "near", "area", "both", "each",
 ]);
 
 function extractTerms(text = "") {
@@ -44,10 +47,13 @@ export function scoreJobMatch(job = {}, profile = loadProfile()) {
   const profileBlob = [
     ...(profile?.preferences?.targetRoles || []),
     ...(profile?.preferences?.searchKeywords || []),
+    profile?.preferences?.certifications || "",
+    profile?.preferences?.availability || "",
     profile?.answers?.summary || "",
     profile?.answers?.motivation || "",
     profile?.answers?.recentProjectOrAchievement || "",
     profile?.answers?.stakeholderExample || "",
+    ...(Array.isArray(profile?.experience) ? profile.experience.flatMap((e) => [e.role || e.title || "", ...(e.bullets || [])]) : []),
   ].join(" ").toLowerCase();
 
   const matched = [];
@@ -71,14 +77,23 @@ export function buildDeterministicDraft(job = {}, profile = loadProfile(), match
   const company = job.company || "your team";
   const role = job.title || "this role";
   const name = profile.fullName && !/YOUR FULL NAME/i.test(profile.fullName) ? profile.fullName : "Candidate";
-  const summary = String(profile?.answers?.summary || "").trim();
-  const motivationRaw = String(profile?.answers?.motivation || "").trim();
+  const cleanAns = (v) => {
+    const s = String(v || "").trim();
+    if (!s || /^(?:write a |describe |replace with|add your )/i.test(s)) return "";
+    return s;
+  };
+  const summary = cleanAns(profile?.answers?.summary);
+  const motivationRaw = cleanAns(profile?.answers?.motivation);
   const motivation = motivationRaw
     ? motivationRaw.replace(/\{company\}/gi, company).replace(/\{role\}/gi, role)
     : `I am excited to apply for the ${role} position at ${company}.`;
-  const project = String(profile?.answers?.recentProjectOrAchievement || "").trim();
+  const project = cleanAns(profile?.answers?.recentProjectOrAchievement);
+  const certs = String(profile?.preferences?.certifications || "").trim();
+  const avail = String(profile?.preferences?.availability || "").trim();
   const topSkills = info.matched.slice(0, 5).join(", ");
-  const links = [profile?.links?.linkedin, profile?.links?.portfolio, profile?.links?.github].filter(Boolean).join(" | ");
+  const links = [profile?.links?.linkedin, profile?.links?.portfolio, profile?.links?.github]
+    .filter((u) => u && !/your-handle|example\.com/i.test(String(u)))
+    .join(" | ");
 
   const lines = [
     `Hi ${company} Hiring Team,`,
@@ -86,6 +101,8 @@ export function buildDeterministicDraft(job = {}, profile = loadProfile(), match
     motivation,
     summary ? `\n${summary}` : "",
     topSkills ? `\nAreas directly aligned with this role: ${topSkills}.` : "",
+    certs ? `\nLicences & certifications: ${certs}` : "",
+    avail ? `\nAvailability / shifts: ${avail}` : "",
     project ? `\nRelevant highlight: ${project}` : "",
     profile?.preferences?.workAuthorizationNote && !/Update this with your real/i.test(profile.preferences.workAuthorizationNote)
       ? `\nWork authorization: ${profile.preferences.workAuthorizationNote}`
@@ -600,10 +617,12 @@ export function buildTailoredCvHtml(job = {}, profile = loadProfile(), match = n
   const kwList = [...new Set([...info.matched, ...(profile?.preferences?.searchKeywords || []).filter((k) => !/replace with/i.test(k))])].slice(0, 14);
   const expList = Array.isArray(profile.experience) ? profile.experience : [];
   const edu = profile?.preferences?.education || {};
+  const certs = String(profile?.preferences?.certifications || "").trim();
+  const avail = String(profile?.preferences?.availability || "").trim();
   const highlights = [
     profile?.answers?.recentProjectOrAchievement,
     profile?.answers?.stakeholderExample,
-  ].filter((x) => x && !/^describe /i.test(x));
+  ].filter((x) => x && !/^(?:describe |write a |replace with|add your )/i.test(x));
 
   const expHtml = expList.length
     ? `<section><h2>Experience</h2>${expList.map((e, idx) => {
@@ -656,6 +675,8 @@ export function buildTailoredCvHtml(job = {}, profile = loadProfile(), match = n
   </header>
   ${summary && !/^write a /i.test(summary) ? `<section><h2>Summary</h2><p>${escHtml(summary)}</p></section>` : ""}
   ${kwList.length ? `<section><h2>Relevant Skills &amp; Keywords</h2><p class="tags">${kwList.map(escHtml).join(" &middot; ")}</p></section>` : ""}
+  ${certs ? `<section><h2>Licences &amp; Certifications</h2><p>${escHtml(certs)}</p></section>` : ""}
+  ${avail ? `<section><h2>Availability &amp; Shifts</h2><p>${escHtml(avail)}</p></section>` : ""}
   ${expHtml}
   ${highlightsHtml}
   ${eduHtml}

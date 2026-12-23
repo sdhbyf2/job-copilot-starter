@@ -161,16 +161,33 @@ export function daysSince(iso = "") {
 export function pickAnswerForQuestion(question = "", job = {}, profile = loadProfile()) {
   const q = String(question || "").toLowerCase();
   const ans = profile?.answers || {};
+  const pref = profile?.preferences || {};
   const company = job?.company || "your team";
   const title = job?.title || "this role";
-  if (/stakeholder|client|customer|manager|colleague|cross[-\s]?functional|communication/i.test(q) && ans.stakeholderExample) {
-    return ans.stakeholderExample;
+  const clean = (v) => {
+    const s = String(v || "").trim();
+    return (!s || /^(?:write a |describe |replace with|add your |update this with your real)/i.test(s)) ? "" : s;
+  };
+  if (/(?:licen[cs]e|cscs|dbs|sia|forklift|hgv|cpcs|food\s*hygiene|first\s*aid|certif|ticket|badge|card|nvq|qualification)/i.test(q) && clean(pref.certifications)) {
+    return clean(pref.certifications);
   }
-  if (/project|achievement|proud|challenge|example|built|delivered|recent\s+work|hard\s*problem/i.test(q) && ans.recentProjectOrAchievement) {
-    return ans.recentProjectOrAchievement;
+  if (/(?:shift|availab|weekend|night|morning|evening|hours|schedule|flexible|start\s*date|notice\s*period|when\s+can\s+you\s+start)/i.test(q) && (clean(pref.availability) || clean(pref.noticePeriod))) {
+    return [clean(pref.availability), clean(pref.noticePeriod) ? `Notice/start: ${clean(pref.noticePeriod)}` : ""].filter(Boolean).join(". ");
   }
-  if (/motivat|why.*(?:interested|apply|join|excited|want.*work|role)|1.?2\s+sentences/i.test(q) && ans.motivation) {
-    return String(ans.motivation).replace(/\{company\}/gi, company).replace(/\{role\}/gi, title);
+  if (/(?:right\s*to\s*work|eligib.*work|visa|sponsor|authoriz|permit)/i.test(q) && clean(pref.workAuthorizationNote)) {
+    return clean(pref.workAuthorizationNote);
   }
-  return ans.summary || ans.motivation || ans.recentProjectOrAchievement || "";
+  if (/(?:salary|hourly|pay\s*rate|wage|compensation|rate\s*expect)/i.test(q) && clean(pref.salaryExpectation)) {
+    return clean(pref.salaryExpectation);
+  }
+  if (/stakeholder|client|customer|manager|colleague|cross[-\s]?functional|communication/i.test(q) && clean(ans.stakeholderExample)) {
+    return clean(ans.stakeholderExample);
+  }
+  if (/project|achievement|proud|challenge|example|built|delivered|recent\s+work|hard\s*problem/i.test(q) && clean(ans.recentProjectOrAchievement)) {
+    return clean(ans.recentProjectOrAchievement);
+  }
+  if (/motivat|why.*(?:interested|apply|join|excited|want.*work|role)|1.?2\s+sentences/i.test(q) && clean(ans.motivation)) {
+    return clean(ans.motivation).replace(/\{company\}/gi, company).replace(/\{role\}/gi, title);
+  }
+  return clean(ans.summary) || clean(ans.motivation) || clean(ans.recentProjectOrAchievement) || "";
 }

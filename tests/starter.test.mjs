@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { classifyEmailOutcome } from "../scripts/gmail-sync.mjs";
 import { buildMimeEmail } from "../scripts/email-apply.mjs";
-import { daysSince } from "../scripts/copilot-helpers.mjs";
+import { daysSince, pickAnswerForQuestion } from "../scripts/copilot-helpers.mjs";
 import {
   scoreJobMatch,
   buildDeterministicDraft,
@@ -362,4 +362,52 @@ test("defaults avoid retired models, deprecation warnings fire, cooldown skips 4
   assert.equal(live.providers.openrouter.models[0], "meta-llama/llama-3.3-70b-instruct:free");
   assert.deepEqual(live.providers.groq.models, ["openai/gpt-oss-20b"]);
   assert.deepEqual(live.providers.gemini.models, ["gemini-3.5-flash-lite"]);
+});
+
+test("supports blue-collar, entry-level service, and white-collar roles without placeholder leaks", () => {
+  const blueCollar = {
+    fullName: "Sam Carter",
+    email: "sam.carter@example.org",
+    phone: "+44 7700 900201",
+    city: "Birmingham",
+    links: { linkedin: "https://www.linkedin.com/in/your-handle/" },
+    preferences: {
+      targetRoles: ["Forklift Driver"],
+      searchKeywords: ["forklift", "counterbalance", "warehouse", "picking", "packing", "shifts"],
+      certifications: "Counterbalance Forklift Licence, CSCS Green Card, Full UK Driving Licence",
+      availability: "Flexible across day, night, and weekend shifts",
+      noticePeriod: "Immediate start",
+      salaryExpectation: "£14.50/hr",
+      workAuthorizationNote: "Full right to work in the UK.",
+    },
+    answers: {
+      summary: "Reliable warehouse operative with 4 years experience.",
+      motivation: "Write a short, natural template explaining why you are excited to apply for roles in your field.",
+      recentProjectOrAchievement: "Describe one concrete project, result, or problem you solved in your own words.",
+      stakeholderExample: "Trained 3 new starters on loading bay safety.",
+    },
+  };
+  const job = {
+    company: "Midlands Depot",
+    title: "Counterbalance Forklift Driver",
+    description: "Busy warehouse seeking forklift operative for picking, packing, night shifts. CSCS card preferred.",
+  };
+  const m = scoreJobMatch(job, blueCollar);
+  assert.ok(m.matched.includes("forklift"));
+  assert.ok(m.matched.includes("cscs"));
+  assert.ok(!m.missing.includes("busy") && !m.missing.includes("seeking"));
+
+  const draft = buildDeterministicDraft(job, blueCollar, m);
+  assert.doesNotMatch(draft, /your-handle|Write a short|Describe one concrete/i);
+  assert.match(draft, /Counterbalance Forklift Licence/);
+  assert.match(draft, /night, and weekend shifts/);
+
+  const cvHtml = buildTailoredCvHtml(job, blueCollar, m);
+  assert.match(cvHtml, /Licences &amp; Certifications/);
+  assert.match(cvHtml, /Availability &amp; Shifts/);
+
+  assert.match(pickAnswerForQuestion("Do you hold a valid forklift licence or CSCS card?", job, blueCollar), /CSCS Green Card/);
+  assert.match(pickAnswerForQuestion("What shifts are you available to work?", job, blueCollar), /weekend shifts/);
+  assert.match(pickAnswerForQuestion("Expected hourly pay rate?", job, blueCollar), /14\.50\/hr/);
+  assert.match(pickAnswerForQuestion("Do you have the right to work?", job, blueCollar), /Full right to work/);
 });

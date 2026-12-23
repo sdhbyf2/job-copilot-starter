@@ -277,7 +277,11 @@ function isStrongLinkedInTitleMatch(emailTitle = "", jobTitle = "") {
   if (!eTok.length || !jTok.length) return false;
   const eSet = new Set(eTok);
   const jSet = new Set(jTok);
-  const genericRole = new Set(["manager", "specialist", "engineer", "developer", "analyst", "associate", "senior", "staff", "lead", "mid", "junior", "principal"]);
+  const genericRole = new Set([
+    "manager", "specialist", "engineer", "developer", "analyst", "associate", "senior", "staff", "lead", "mid", "junior", "principal",
+    "driver", "operative", "assistant", "worker", "technician", "cleaner", "chef", "cook", "barista", "nurse", "carer", "cashier",
+    "porter", "attendant", "picker", "packer", "crew", "member", "helper", "labourer", "laborer", "plumber", "electrician", "mechanic",
+  ]);
   const eSpec = [...eSet].filter((t) => !genericRole.has(t));
   const jSpec = [...jSet].filter((t) => !genericRole.has(t));
   if (eSpec.length > 0 && jSpec.length > 0 && !eSpec.some((t) => jSet.has(t))) return false;

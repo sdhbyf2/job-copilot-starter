@@ -33,7 +33,9 @@
       "Unpaid"
     ],
     "salaryExpectation": "",
-    "noticePeriod": "1 month",
+    "noticePeriod": "Immediate / 2 weeks",
+    "availability": "",
+    "certifications": "",
     "openToHybridOrOnsite": true,
     "openToRemote": true,
     "requiresVisaSponsorship": false,

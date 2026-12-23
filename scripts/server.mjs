@@ -25,6 +25,7 @@ import { discoverJobs } from "./discover.mjs";
 import { autofillJobInBrowser } from "./playwright-apply.mjs";
 import {
   tailorForJob,
+  scoreJobMatch,
   buildFollowUpDraft,
   generateTailoredCvPdf,
   generateInterviewPrep,
@@ -321,13 +322,15 @@ function renderQueue() {
 }
 function renderAdd() {
   const el = document.getElementById('tab-add');
-  el.innerHTML = '<h2 class="title">Add a Job Manually</h2><p class="sub">Track any job in any industry.</p>' +
+  el.innerHTML = '<h2 class="title">Add a Job Manually</h2><p class="sub">Works for <strong>any job</strong> — white-collar, blue-collar trades, warehouse, driving, retail, hospitality, care, or local ads. Paste the job description to get accurate match scoring, cover letters, and tailored PDF CVs.</p>' +
     '<form id="add-form" class="form-grid">' +
-      '<div class="field"><label>Company *</label><input name="company" required/></div>' +
-      '<div class="field"><label>Role Title *</label><input name="title" required/></div>' +
-      '<div class="field"><label>Location</label><input name="location" placeholder="City / Remote"/></div>' +
-      '<div class="field"><label>Portal</label><input name="portal" placeholder="LinkedIn / Company Site / Indeed"/></div>' +
-      '<div class="field" style="grid-column:1/-1"><label>Application URL</label><input name="applyUrl" type="url" placeholder="https://..."/></div>' +
+      '<div class="field"><label>Company / Shop / Employer *</label><input name="company" required/></div>' +
+      '<div class="field"><label>Role Title *</label><input name="title" placeholder="e.g. Forklift Driver / Barista / HR Coordinator" required/></div>' +
+      '<div class="field"><label>Location</label><input name="location" placeholder="City / Remote / Site"/></div>' +
+      '<div class="field"><label>Portal / Source</label><input name="portal" placeholder="Indeed / Reed / LinkedIn / Gumtree / Local Ad"/></div>' +
+      '<div class="field"><label>Application URL (optional)</label><input name="applyUrl" type="url" placeholder="https://..."/></div>' +
+      '<div class="field"><label>Contact Email (optional — for direct email apply)</label><input name="contactEmail" type="email" placeholder="jobs@employer.com"/></div>' +
+      '<div class="field" style="grid-column:1/-1"><label>Job Description (optional — paste text for match scoring &amp; tailored CV/cover letter)</label><textarea rows="5" name="description" placeholder="Paste shift hours, required licences/skills, responsibilities, pay rate..."></textarea></div>' +
       '<div style="grid-column:1/-1"><button class="btn solid" type="submit">Add to Queue</button></div>' +
     '</form>';
   el.querySelector('#add-form').onsubmit = async e => {
@@ -352,7 +355,10 @@ function renderProfile() {
       ['Phone', p.phone || 'Not set'],
       ['Location', [p.city, p.postcode, p.country].filter(Boolean).join(', ') || 'Not set'],
       ['Search Location', pref.searchLocation || 'Not set'],
-      ['Salary / Notice', [pref.salaryExpectation, pref.noticePeriod].filter(Boolean).join(' · ') || 'Not set'],
+      ['Salary / Pay & Notice', [pref.salaryExpectation, pref.noticePeriod].filter(Boolean).join(' · ') || 'Not set'],
+      ['Licences / Certifications', pref.certifications || 'Not set', true],
+      ['Shift / Availability', pref.availability || 'Not set', true],
+      ['Right to Work / Visa Note', pref.workAuthorizationNote || 'Not set', true],
       ['LinkedIn / Portfolio / GitHub', [links.linkedin, links.portfolio, links.github].filter(Boolean).join(' · ') || 'Not set', true],
       ['Master CV File', cv.masterFile || 'Not set'],
       ['Upload Filename', cv.uploadFilename || 'Not set'],
@@ -388,8 +394,11 @@ function renderProfile() {
       '<div class="field"><label>Master CV File Path</label><input name="cvMasterFile" placeholder="cv/Your_Name_CV.pdf" value="' + esc(cv.masterFile||'') + '"/></div>' +
       '<div class="field"><label>Upload Filename</label><input name="cvUploadFilename" placeholder="Your_Name_CV.pdf" value="' + esc(cv.uploadFilename||'') + '"/></div>' +
       '<div class="field"><label>Search Location</label><input name="searchLocation" value="' + esc(pref.searchLocation||'') + '"/></div>' +
-      '<div class="field"><label>Salary Expectation</label><input name="salaryExpectation" value="' + esc(pref.salaryExpectation||'') + '"/></div>' +
-      '<div class="field"><label>Notice Period</label><input name="noticePeriod" value="' + esc(pref.noticePeriod||'') + '"/></div>' +
+      '<div class="field"><label>Salary / Hourly Pay Expectation</label><input name="salaryExpectation" placeholder="e.g. £14/hr or £38,000" value="' + esc(pref.salaryExpectation||'') + '"/></div>' +
+      '<div class="field"><label>Notice Period / Start Date</label><input name="noticePeriod" placeholder="e.g. Immediate / 2 weeks" value="' + esc(pref.noticePeriod||'') + '"/></div>' +
+      '<div class="field" style="grid-column:1/-1"><label>Licences / Certifications (optional — CSCS, Forklift, Driving, DBS, Food Hygiene, SIA, First Aid)</label><input name="certifications" value="' + esc(pref.certifications||'') + '"/></div>' +
+      '<div class="field" style="grid-column:1/-1"><label>Shift / Availability (optional — days, nights, weekends, part-time, flexible)</label><input name="availability" value="' + esc(pref.availability||'') + '"/></div>' +
+      '<div class="field" style="grid-column:1/-1"><label>Right to Work / Visa Note</label><input name="workAuthorizationNote" placeholder="e.g. Full right to work in the UK" value="' + esc(pref.workAuthorizationNote||'') + '"/></div>' +
       '<div class="field" style="grid-column:1/-1"><label>Search Keywords (comma-separated, any field/role)</label><input name="searchKeywords" value="' + esc((pref.searchKeywords||[]).join(', ')) + '"/></div>' +
       '<div class="field" style="grid-column:1/-1"><label>Exclude Keywords (comma-separated)</label><input name="excludeKeywords" value="' + esc((pref.excludeKeywords||[]).join(', ')) + '"/></div>' +
       '<div class="field" style="grid-column:1/-1"><label>Personal Summary (used on open-ended text fields)</label><textarea rows="3" name="summary">' + esc(ans.summary||'') + '</textarea></div>' +
@@ -431,7 +440,7 @@ function openTailorModal(job, draft, isFollowUp = false) {
     (isFollowUp ? '' : '<div style="margin-bottom:10px">' + (matched || '<span class="meta">Add keywords in My Profile to improve match scoring.</span>') + missing + '</div>') +
     '<div class="field"><label>' + (isFollowUp ? 'Follow-Up Email Draft' : 'Cover Letter / Email Draft (edit before sending)') + '</label><textarea id="m-body" rows="10">' + esc(draft.coverLetter || '') + '</textarea></div>' +
     '<div class="form-grid" style="margin-top:10px">' +
-      '<div class="field"><label>Recipient Email (optional direct apply)</label><input id="m-to" type="email" placeholder="hiring@company.com"/></div>' +
+      '<div class="field"><label>Recipient Email (optional direct apply)</label><input id="m-to" type="email" value="' + esc(job.contactEmail || '') + '" placeholder="hiring@company.com"/></div>' +
       '<div class="field"><label>Email Subject</label><input id="m-subj" value="' + esc((isFollowUp ? 'Following up: ' : 'Application: ') + job.title) + '"/></div>' +
     '</div>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">' +
@@ -1019,6 +1028,8 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const jobs = loadTracker();
+    const rawEmail = String(b.contactEmail || "").trim();
+    const description = String(b.description || "").trim().slice(0, 4000);
     const entry = {
       id: `job-${Date.now().toString(36)}`,
       company: String(b.company || "").trim(),
@@ -1026,11 +1037,16 @@ const server = http.createServer(async (req, res) => {
       location: String(b.location || "").trim(),
       portal: String(b.portal || "Manual").trim(),
       applyUrl: rawUrl,
+      contactEmail: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : "",
+      description,
       status: "Ready to Apply",
-      matchScore: 80,
       createdAt: new Date().toISOString(),
       appliedAt: null,
     };
+    const match = scoreJobMatch(entry, loadProfile());
+    entry.matchScore = match.score;
+    entry.matchedKeywords = match.matched;
+    entry.missingKeywords = match.missing;
     jobs.unshift(entry);
     saveTracker(jobs);
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" });
@@ -1081,6 +1097,9 @@ const server = http.createServer(async (req, res) => {
       searchLocation: b.searchLocation ?? cur.preferences?.searchLocation,
       salaryExpectation: b.salaryExpectation ?? cur.preferences?.salaryExpectation,
       noticePeriod: b.noticePeriod ?? cur.preferences?.noticePeriod,
+      certifications: b.certifications ?? cur.preferences?.certifications,
+      availability: b.availability ?? cur.preferences?.availability,
+      workAuthorizationNote: b.workAuthorizationNote ?? cur.preferences?.workAuthorizationNote,
       searchKeywords: String(b.searchKeywords || "").split(",").map((x) => x.trim()).filter(Boolean),
       excludeKeywords: String(b.excludeKeywords || "").split(",").map((x) => x.trim()).filter(Boolean),
     };

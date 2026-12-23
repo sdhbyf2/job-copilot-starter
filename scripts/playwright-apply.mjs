@@ -46,8 +46,6 @@ export async function autofillJobInBrowser(job, { attemptSubmit = false } = {}) 
   if (!job?.applyUrl) return { ok: false, error: "Job has no apply URL." };
   const profile = loadProfile();
   const cvPath = getPreferredCvPath(job, profile);
-  if (!cvPath) return { ok: false, error: "Master CV not found. Put your PDF in cv/ and set cv.masterFile in config/profile.json." };
-
   const { chromium } = await import("playwright");
   const ctx = await openContext(chromium);
   let page = await ctx.newPage();
@@ -75,18 +73,20 @@ export async function autofillJobInBrowser(job, { attemptSubmit = false } = {}) 
     hasLogin: /\/login|\/checkpoint|\/signin/i.test(location.href),
   })).catch(() => ({ hasCaptcha: false, hasLogin: false }));
 
-  const uploadPayload = buildUploadPayload(cvPath, profile);
   let uploaded = false;
   let filled = 0;
 
-  // Upload CV
-  const fileInputs = page.locator('input[type="file"]');
-  const fCount = await fileInputs.count().catch(() => 0);
-  for (let i = fCount - 1; i >= 0; i--) {
-    await fileInputs.nth(i).setInputFiles(uploadPayload).catch(() => {});
-    await page.waitForTimeout(1200);
-    const has = await fileInputs.nth(i).evaluate((el) => (el.files?.length || 0) > 0).catch(() => false);
-    if (has) { uploaded = true; break; }
+  // Upload CV when available (optional for quick retail/warehouse/trade forms without CV upload)
+  if (cvPath) {
+    const uploadPayload = buildUploadPayload(cvPath, profile);
+    const fileInputs = page.locator('input[type="file"]');
+    const fCount = await fileInputs.count().catch(() => 0);
+    for (let i = fCount - 1; i >= 0; i--) {
+      await fileInputs.nth(i).setInputFiles(uploadPayload).catch(() => {});
+      await page.waitForTimeout(1200);
+      const has = await fileInputs.nth(i).evaluate((el) => (el.files?.length || 0) > 0).catch(() => false);
+      if (has) { uploaded = true; break; }
+    }
   }
 
   const fieldMap = [
