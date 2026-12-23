@@ -14,6 +14,14 @@ import { daysSince, pickAnswerForQuestion, buildCalendarEventsIcs } from "../scr
 import { parseReedNextData, parseNhsJobsHtml, parseRssOrAtom, extractUkCity, isUkSearch } from "../scripts/discover.mjs";
 import { runDoctor } from "../scripts/doctor.mjs";
 import {
+  buildCalendarEventModel,
+  shouldSyncJobToCalendar,
+  syncGoogleCalendar,
+  syncCalDav,
+  verifyCalendarFeedToken,
+  buildGoogleAuthUrl,
+} from "../scripts/calendar-sync.mjs";
+import {
   scoreJobMatch,
   buildDeterministicDraft,
   buildFollowUpDraft,
@@ -524,4 +532,79 @@ test("buildCalendarEventsIcs outputs valid RFC 5545 reminders with proper escapi
   assert.match(ics, /DESCRIPTION:.*Bring CSCS card\\nAsk for Jane/);
   assert.match(ics, /SUMMARY:Follow up: Riverbank — Finance Analyst/);
   assert.doesNotMatch(ics, /undefined|null/);
+});
+
+test("calendar sync supports Google Calendar REST, CalDAV, exact interviewAt, and timing-safe feed tokens", async () => {
+  const interviewJob = {
+    id: "j-int",
+    company: "Northstar Logistics",
+    title: "Operations Lead",
+    status: "Interview",
+    interviewAt: "2027-01-05T14:30",
+    location: "Birmingham",
+    portal: "Reed",
+  };
+  const rejectedJob = {
+    id: "j-rej",
+    company: "Old Co",
+    title: "Clerk",
+    status: "Not Selected",
+    googleEventId: "g-old-1",
+    caldavSynced: true,
+  };
+  assert.equal(shouldSyncJobToCalendar(interviewJob), "upsert");
+  assert.equal(shouldSyncJobToCalendar(rejectedJob), "delete");
+
+  const ev = buildCalendarEventModel(interviewJob);
+  assert.equal(ev.summary, "Interview: Northstar Logistics — Operations Lead");
+  assert.equal(ev.end.getTime() - ev.start.getTime(), 60 * 60 * 1000);
+
+  // Google Auth URL includes offline + consent for refresh token
+  const authUrl = buildGoogleAuthUrl({ GOOGLE_CLIENT_ID: "cid-123" });
+  assert.match(authUrl, /access_type=offline/);
+  assert.match(authUrl, /prompt=consent/);
+  assert.match(authUrl, /calendar\.events/);
+
+  // Google Calendar create + delete mock
+  const gCalls = [];
+  const fakeGFetch = async (url, opts = {}) => {
+    gCalls.push({ url: String(url), method: opts.method || "GET" });
+    if (String(url).includes("oauth2.googleapis.com/token")) {
+      return { ok: true, status: 200, json: async () => ({ access_token: "fake-tok" }) };
+    }
+    if (opts.method === "POST") return { ok: true, status: 200, json: async () => ({ id: "g-new-1" }) };
+    if (opts.method === "DELETE") return { ok: true, status: 204, json: async () => ({}) };
+    return { ok: false, status: 500, json: async () => ({}) };
+  };
+  const gRes = await syncGoogleCalendar([interviewJob, rejectedJob], {
+    env: { GOOGLE_CLIENT_ID: "c", GOOGLE_CLIENT_SECRET: "s", GOOGLE_REFRESH_TOKEN: "r", GOOGLE_CALENDAR_ID: "primary" },
+    fetchImpl: fakeGFetch,
+  });
+  assert.equal(gRes.created, 1);
+  assert.equal(gRes.deleted, 1);
+  assert.equal(interviewJob.googleEventId, "g-new-1");
+  assert.equal(rejectedJob.googleEventId, undefined);
+
+  // CalDAV PUT + DELETE mock
+  const cdCalls = [];
+  const jobCd = { id: "j-cd", company: "Harbor Health", title: "Care Assistant", status: "Assessment" };
+  const rejCd = { id: "j-cd-del", company: "Old Co", title: "Driver", status: "Closed / On Hold", caldavSynced: true };
+  const fakeCdFetch = async (url, opts = {}) => {
+    cdCalls.push({ url: String(url), method: opts.method || "GET", ct: opts.headers?.["Content-Type"] });
+    return { ok: true, status: opts.method === "PUT" ? 201 : 204 };
+  };
+  const cdRes = await syncCalDav([jobCd, rejCd], {
+    env: { CALDAV_URL: "https://caldav.example.com/dav/user/Default/", CALDAV_USER: "u", CALDAV_PASS: "p" },
+    fetchImpl: fakeCdFetch,
+  });
+  assert.equal(cdRes.upserted, 1);
+  assert.equal(cdRes.deleted, 1);
+  assert.equal(cdCalls[0].method, "PUT");
+  assert.match(cdCalls[0].ct, /text\/calendar/);
+  assert.equal(cdCalls[1].method, "DELETE");
+
+  // Feed token verification (timing-safe)
+  const envTok = { CALENDAR_FEED_TOKEN: "0123456789abcdef0123456789abcdef" };
+  assert.equal(verifyCalendarFeedToken("0123456789abcdef0123456789abcdef", envTok), true);
+  assert.equal(verifyCalendarFeedToken("wrong-token", envTok), false);
 });

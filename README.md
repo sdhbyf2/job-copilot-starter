@@ -161,12 +161,14 @@ The first time you click **Auto-Fill in Chrome**, Playwright opens a dedicated l
 | --- | --- |
 | `npm start` | Start the local dashboard on `http://127.0.0.1:4456` |
 | `npm run doctor` | Read-only preflight check (profile, CV, `.env.local` booleans, AI deprecation warnings, storage — never prints secrets) |
-| `npm test` | Run the automated unit test suite (`15 / 15` checks) |
+| `npm test` | Run the automated unit test suite (`17 / 17` checks) |
 | `npm run discover` | Pull fresh local & remote jobs across Reed UK, NHS Jobs, Adzuna, RSS, Remotive, Arbeitnow, Himalayas & ATS boards |
 | `npm run tailor` | Test offline/AI match scoring & cover letter drafting from the CLI |
 | `npm run email-apply` | Send a direct SMTP application email with PDF CV attached |
 | `npm run sync-emails` | Scan IMAP and update application outcome statuses |
 | `npm run sync-emails:dry` | Preview IMAP matches without modifying your tracker |
+| `npm run sync-calendar` | Sync Interviews, Assessments, Offers & Follow-Ups to Google Calendar / CalDAV |
+| `npm run sync-calendar:dry` | Preview Calendar Sync changes without modifying your calendar |
 
 ---
 
@@ -204,6 +206,7 @@ Want step-by-step setup for:
 - **Free job-board API keys** (`Adzuna` global, `Reed UK`, and **Google Alerts RSS**)
 - **Non-Gmail IMAP/SMTP App Passwords** (Outlook, Yahoo, iCloud, Fastmail)
 - **Calendar reminders (`.ics`)** for Google Calendar, Apple Calendar & Outlook (zero OAuth!)
+- **Calendar sync** (Google Calendar API, CalDAV for iCloud/Fastmail/Nextcloud, and live `.ics` feed) → see [`CALENDAR_SYNC_GUIDE.md`](./CALENDAR_SYNC_GUIDE.md)
 - **Mobile access** (home Wi-Fi `HOST=0.0.0.0`, Tailscale, or Android Termux)
 
 See [`MOBILE_AND_FREE_AI_GUIDE.md`](./MOBILE_AND_FREE_AI_GUIDE.md) — full step-by-step guide, fallback workflow, and security checklist.

@@ -15,6 +15,7 @@ You are helping a user customize and operate **Local JobAgent**, a local-first, 
 - `scripts/tailor.mjs` — Offline keyword match scoring, `$0` deterministic cover letter / follow-up / Interview Prep & Q&A, Playwright **Tailored PDF CV** generator, anti-hallucination numeric guardrail (`sanitizeTailoredJson()`), and universal 6-provider AI router (`ollama`, `openai`, `anthropic`, `openrouter`, `groq`, `gemini`) with `AI_PROVIDER_ORDER`, `fast`/`strong` per-task model tiers, live `/models` discovery (`fetchAvailableModels()`), deprecation detection (`DEPRECATED_MODELS`), `401`/`403`/`404`/`429` cooldown cache, and `testAiRouting()`.
 - `scripts/email-apply.mjs` — Zero-dependency TLS SMTP sender with multipart MIME PDF attachment and daily cap.
 - `scripts/gmail-sync.mjs` — Zero-dependency TLS IMAP scanner (Gmail, Outlook, Yahoo, iCloud, Fastmail, custom) classifying replies across 20+ ATS/boards (including LinkedIn HTML tracking tokens, Indeed, Reed, NHS Jobs, Trac, EN/DE/FR/ES/NL/PT) into `Awaiting Response`, `Interview`, `Assessment`, `Offer`, `Interview Lost`, `Not Selected`, `Closed / On Hold`, and `Email Bounced`.
+- `scripts/calendar-sync.mjs` — Zero-dependency Calendar Sync supporting **Google Calendar REST API** (`OAuth2` refresh token, `--google-auth` / `--google-exchange`), **CalDAV** (iCloud/Fastmail/Nextcloud App Password), and a timing-safe token-protected live **`.ics` feed** (`/api/calendar-feed.ics`). See `CALENDAR_SYNC_GUIDE.md`.
 - `scripts/playwright-apply.mjs` — Persistent Chrome Playwright autofiller (`local_storage_records/browser_profile/`) that uploads the CV (optional when a role has no file input), fills factual fields + written answers, and pauses cleanly at CAPTCHAs/logins.
 - `scripts/doctor.mjs` — Read-only preflight check (`npm run doctor`) verifying Node, profile placeholders, CV path, `.env.local` booleans, Discovery sources, AI deprecation warnings, server binding, Playwright, and storage permissions without ever printing secrets.
 - `CLAUDE.md`, `.github/copilot-instructions.md`, `.cursor/rules/local-jobagent.mdc` — Auto-discovery pointers directing Claude Code, GitHub Copilot, and Cursor to this file.
@@ -72,6 +73,7 @@ node --check scripts/discover.mjs
 node --check scripts/tailor.mjs
 node --check scripts/email-apply.mjs
 node --check scripts/gmail-sync.mjs
+node --check scripts/calendar-sync.mjs
 node --check scripts/playwright-apply.mjs
 node --check scripts/server.mjs
 npm run sync-emails:dry   # Safe IMAP test (read-only)

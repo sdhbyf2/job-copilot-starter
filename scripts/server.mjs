@@ -43,6 +43,13 @@ import {
   CATALOG_VERIFIED_DATE,
 } from "./tailor.mjs";
 import { sendEmailApplication } from "./email-apply.mjs";
+import {
+  syncCalendar,
+  getCalendarConfigStatus,
+  getOrCreateCalendarFeedToken,
+  verifyCalendarFeedToken,
+  getCalendarFeedJobs,
+} from "./calendar-sync.mjs";
 
 loadEnvLocal();
 const HOST = process.env.HOST || "127.0.0.1";
@@ -244,7 +251,11 @@ function renderApplied() {
     if (!exp) return main;
     return main + '<tr class="drawer"><td colspan="5"><div class="drawer-grid">' +
       '<div class="box"><div class="box-t">Email Evidence</div>' + esc(j.outcomeEmailSubject || 'No matched email yet.') + '<div class="meta">' + esc(j.outcomeEmailSnippet || '') + '</div></div>' +
-      '<div class="box"><div class="box-t">Notes / Reason</div><input style="width:100%" id="rsn-' + esc(j.id) + '" value="' + esc(j.outcomeReason || '') + '" placeholder="e.g. Interview lost on technical round"/> <button class="btn primary" style="margin-top:6px" data-savereason="' + esc(j.id) + '">Save Reason</button></div>' +
+      '<div class="box"><div class="box-t">Notes / Date &amp; Reason</div>' +
+        '<input style="width:100%;margin-bottom:6px" id="rsn-' + esc(j.id) + '" value="' + esc(j.outcomeReason || '') + '" placeholder="e.g. Interview lost on technical round"/>' +
+        '<label class="meta" style="display:block;margin:0 0 3px">Interview / Assessment Date &amp; Time (optional — synced to Calendar)</label>' +
+        '<input style="width:100%" type="datetime-local" id="idt-' + esc(j.id) + '" value="' + esc(j.interviewAt ? String(j.interviewAt).slice(0, 16) : '') + '"/>' +
+        '<button class="btn primary" style="margin-top:6px" data-savereason="' + esc(j.id) + '">Save Date &amp; Notes</button></div>' +
       '<div class="box"><div class="box-t">Actions</div><div style="display:flex;gap:6px;flex-wrap:wrap">' +
         (st === 'Awaiting Response' ? '<button class="btn primary" data-followup="' + esc(j.id) + '">Draft Follow-Up</button>' : '') +
         (j.tailoredPdfFile ? '<a class="btn" href="/api/cv/' + encodeURIComponent(j.tailoredPdfFile) + '" target="_blank" rel="noopener noreferrer">Tailored PDF &#8599;</a>' : '') +
@@ -256,7 +267,7 @@ function renderApplied() {
   }).join('');
   el.innerHTML =
     '<div class="row-between"><div><h2 class="title">Applied Roles &amp; Outcome Tracker</h2><p class="sub">All your applications in one responsive table. Works for any profession.</p></div>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="btn-sync">Sync Gmail Outcomes</button><a class="btn" href="/api/calendar-all.ics">Calendar (.ics)</a><button class="btn" id="btn-csv">Export CSV</button></div></div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="btn-sync">Sync Gmail Outcomes</button><button class="btn" id="btn-cal-sync">Sync Calendar</button><a class="btn" href="/api/calendar-all.ics">Calendar (.ics)</a><button class="btn" id="btn-csv">Export CSV</button></div></div>' +
     '<div class="kpis">' +
       [['','Total Applied',applied.length],['Awaiting Response','Awaiting',cnt['Awaiting Response']],['__followup','Follow-Up Due (7d+)',followUpCnt],['Interview','Interview',cnt.Interview],['Assessment','Assessment',cnt.Assessment],['__closed','Rejected / Closed',cnt['Not Selected']+cnt['Closed / On Hold']+cnt['Email Bounced']]]
       .map(([k,l,v]) => '<button class="kpi' + (state.statusFilter===k?' active':'') + '" data-sf="' + esc(k) + '"><div class="kpi-l">' + esc(l) + '</div><div class="kpi-v">' + v + '</div></button>').join('') +
@@ -279,6 +290,16 @@ function renderApplied() {
     e.target.textContent = 'Syncing...';
     const r = await post('/api/sync-outcomes', {});
     alert(r.ok ? 'Synced ' + (r.totalScanned||0) + ' emails. Matched ' + (r.uniqueJobsMatched||0) + ' roles.' : (r.error || 'Sync failed'));
+    load();
+  };
+  el.querySelector('#btn-cal-sync').onclick = async e => {
+    const btn = e.target;
+    btn.disabled = true; btn.textContent = 'Syncing...';
+    const r = await post('/api/sync-calendar', {});
+    btn.disabled = false; btn.textContent = 'Sync Calendar';
+    if (!r.ok) { alert(r.error || 'Calendar sync not configured — see Settings → Calendar Sync.'); return; }
+    const msg = (r.results || []).map(x => x.provider + ': ' + (x.created || x.upserted || 0) + ' added/updated' + (x.updated ? (', ' + x.updated + ' patched') : '') + (x.deleted ? (', ' + x.deleted + ' removed') : '')).join('\\n');
+    alert('Calendar synced!\\n' + msg);
     load();
   };
   el.querySelector('#btn-csv').onclick = () => {
@@ -671,6 +692,25 @@ function renderSettings() {
     ).join('') + '</div>' +
     '<div id="imap-test-out" class="meta" style="margin-bottom:14px"></div>' +
     aiSummaryHtml +
+    '<div class="box" style="margin-bottom:14px">' +
+      '<div class="row-between" style="margin-bottom:8px;align-items:center;gap:8px">' +
+        '<div><div class="box-t" style="margin:0">Calendar Sync &amp; Live .ics Feed (Non-Secret)</div>' +
+        '<div class="meta" style="margin-top:2px">See <code>CALENDAR_SYNC_GUIDE.md</code> for step-by-step Google Calendar OAuth &amp; iCloud/Fastmail/Nextcloud CalDAV setup.</div></div>' +
+        '<button class="btn primary" id="btn-test-cal">Test Calendar Sync</button>' +
+      '</div>' +
+      '<div class="kv-grid" style="margin:0">' +
+        '<div class="kv"><div class="kv-k">Google Calendar API</div><div class="kv-v" style="color:' + (c.calendar && c.calendar.googleConfigured ? '#4ade80' : 'var(--muted)') + '">' + (c.calendar && c.calendar.googleConfigured ? ('Configured (' + esc(c.calendar.googleCalendarId || 'primary') + ')') : 'Not set — add OAuth keys in .env.local') + '</div></div>' +
+        '<div class="kv"><div class="kv-k">CalDAV (iCloud / Fastmail / Nextcloud)</div><div class="kv-v" style="color:' + (c.calendar && c.calendar.caldavConfigured ? '#4ade80' : 'var(--muted)') + '">' + (c.calendar && c.calendar.caldavConfigured ? ('Configured (' + esc(c.calendar.caldavHost || 'CalDAV') + ')') : 'Not set — add CALDAV_* in .env.local') + '</div></div>' +
+        '<div class="kv full"><div class="kv-k">Live Subscribable .ics Feed URL (Apple Calendar / Outlook / Thunderbird)</div>' +
+          '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px">' +
+            '<code style="word-break:break-all;font-size:11.5px;flex:1 1 240px">' + esc(c.calendarFeedUrl || '') + '</code>' +
+            '<button class="btn" id="btn-copy-calfeed">Copy Feed URL</button>' +
+          '</div>' +
+          '<div class="meta" style="margin-top:4px">Keep this token private. Google Calendar &ldquo;From URL&rdquo; cannot reach <code>127.0.0.1</code> — use Google Calendar API above or one-time <code>Calendar (.ics)</code> export.</div>' +
+        '</div>' +
+      '</div>' +
+      '<div id="cal-test-out" class="meta" style="margin-top:6px"></div>' +
+    '</div>' +
     '<div class="ins-grid">' +
       '<div class="box"><div class="box-t">Email Provider Presets (IMAP &amp; SMTP)</div>' +
         '<select id="imap-preset-sel" style="width:100%;margin-bottom:6px">' + Object.entries(IMAP_PRESETS).map(([k, p]) => '<option value="' + k + '"' + (k === state.imapPreset ? ' selected' : '') + '>' + esc(p.label) + '</option>').join('') + '</select>' +
@@ -694,6 +734,18 @@ function renderSettings() {
   };
   el.querySelector('#imap-preset-sel').onchange = e => { state.imapPreset = e.target.value; renderSettings(); };
   el.querySelector('#btn-copy-snippet').onclick = e => { navigator.clipboard?.writeText(snippet); e.target.textContent = 'Copied!'; };
+  const copyCalFeed = el.querySelector('#btn-copy-calfeed');
+  if (copyCalFeed) copyCalFeed.onclick = e => { navigator.clipboard?.writeText(c.calendarFeedUrl || ''); e.target.textContent = 'Copied!'; };
+  const testCalBtn = el.querySelector('#btn-test-cal');
+  if (testCalBtn) testCalBtn.onclick = async () => {
+    const out = el.querySelector('#cal-test-out');
+    testCalBtn.disabled = true; testCalBtn.textContent = 'Testing...';
+    const r = await post('/api/test-calendar', {});
+    testCalBtn.disabled = false; testCalBtn.textContent = 'Test Calendar Sync';
+    if (!r.ok) { out.style.color = '#fbbf24'; out.textContent = r.error || 'Not configured yet.'; return; }
+    out.style.color = '#4ade80';
+    out.textContent = 'Calendar sync OK (dry run): ' + (r.results || []).map(x => x.provider + ' (' + x.planned + ' event(s) queued)').join(' · ');
+  };
   el.querySelector('#bm-link').onclick = e => { e.preventDefault(); alert('Drag this button to your bookmarks bar instead of clicking it here.'); };
   const applyLiveDatalists = (payload) => {
     if (!payload || !payload.providers) return;
@@ -821,7 +873,7 @@ document.addEventListener('click', async e => {
   const nb = e.target.closest('.nav-btn'); if (nb) { state.tab = nb.dataset.tab; render(); return; }
   const sf = e.target.closest('[data-sf]'); if (sf) { state.statusFilter = sf.dataset.sf; renderApplied(); return; }
   const tg = e.target.closest('[data-toggle]'); if (tg) { state.expanded[tg.dataset.toggle] = !state.expanded[tg.dataset.toggle]; renderApplied(); return; }
-  const sr = e.target.closest('[data-savereason]'); if (sr) { const v = document.getElementById('rsn-' + sr.dataset.savereason).value; await post('/api/status', { id: sr.dataset.savereason, outcomeReason: v }); load(); return; }
+  const sr = e.target.closest('[data-savereason]'); if (sr) { const id = sr.dataset.savereason; const v = document.getElementById('rsn-' + id).value; const idtEl = document.getElementById('idt-' + id); const idt = idtEl ? idtEl.value : undefined; await post('/api/status', { id, outcomeReason: v, interviewAt: idt || null }); load(); return; }
   const bk = e.target.closest('[data-back]'); if (bk) { await post('/api/status', { id: bk.dataset.back, status: 'Ready to Apply' }); load(); return; }
   const dl = e.target.closest('[data-del]'); if (dl) { if (confirm('Remove this job from your local tracker?')) { await post('/api/delete', { id: dl.dataset.del }); load(); } return; }
   const mk = e.target.closest('[data-mark]'); if (mk) { await post('/api/status', { id: mk.dataset.mark, status: 'Awaiting Response' }); load(); return; }
@@ -900,6 +952,8 @@ const server = http.createServer(async (req, res) => {
         aiCatalogVerified: CATALOG_VERIFIED_DATE,
         aiLiveModels: liveModelsCache,
         aiWarnings: getConfiguredModelWarnings(process.env, aiPrefs, liveModelsCache),
+        calendar: getCalendarConfigStatus(process.env),
+        calendarFeedUrl: `http://127.0.0.1:${PORT}/api/calendar-feed.ics?token=${encodeURIComponent(getOrCreateCalendarFeedToken(process.env))}`,
         cvFound,
       },
     });
@@ -974,6 +1028,26 @@ const server = http.createServer(async (req, res) => {
     });
     res.end();
     return;
+  }
+  if (req.method === "GET" && url.pathname === "/api/calendar-feed.ics") {
+    const tok = url.searchParams.get("token") || "";
+    if (!verifyCalendarFeedToken(tok, process.env)) {
+      res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Invalid or missing calendar feed token.");
+      return;
+    }
+    const jobs = getCalendarFeedJobs(loadTracker());
+    res.writeHead(200, { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(buildCalendarEventsIcs(jobs));
+    return;
+  }
+  if (req.method === "POST" && url.pathname === "/api/test-calendar") {
+    try { return send(200, await syncCalendar({ dryRun: true })); }
+    catch (err) { return send(500, { ok: false, error: err?.message || "Calendar test failed" }); }
+  }
+  if (req.method === "POST" && url.pathname === "/api/sync-calendar") {
+    try { return send(200, await syncCalendar({ dryRun: false })); }
+    catch (err) { return send(500, { ok: false, error: err?.message || "Calendar sync failed" }); }
   }
   if (req.method === "GET" && url.pathname === "/api/calendar-all.ics") {
     const jobs = loadTracker().filter((j) => ["Interview", "Assessment", "Offer", "Awaiting Response"].includes(j.status) || (j.appliedAt && j.status === "Applied"));
@@ -1091,6 +1165,7 @@ const server = http.createServer(async (req, res) => {
         status: nextSt,
         appliedAt,
         outcomeReason: b.outcomeReason !== undefined ? String(b.outcomeReason).trim() : j.outcomeReason,
+        interviewAt: b.interviewAt !== undefined ? (b.interviewAt ? String(b.interviewAt).trim() : null) : j.interviewAt,
       };
     });
     saveTracker(jobs);

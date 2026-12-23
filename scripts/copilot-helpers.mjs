@@ -220,12 +220,17 @@ export function buildCalendarEventsIcs(jobs = []) {
     const st = String(job.status || "Awaiting Response");
     const baseMs = job.appliedAt ? new Date(job.appliedAt).getTime() : Date.now();
     const validBase = Number.isNaN(baseMs) ? Date.now() : baseMs;
-    const isAction = st === "Interview" || st === "Assessment" || st === "Offer";
-    const startDate = isAction
-      ? new Date(Date.now() + 24 * 3600 * 1000)
-      : new Date(Math.max(Date.now() + 3600 * 1000, validBase + 7 * 86400 * 1000));
-    startDate.setMinutes(0, 0, 0);
-    if (isAction) startDate.setHours(10);
+    const isAction = Boolean(job.interviewAt) || st === "Interview" || st === "Assessment" || st === "Offer";
+    const parsedInt = job.interviewAt ? new Date(job.interviewAt) : null;
+    const startDate = parsedInt && !Number.isNaN(parsedInt.getTime())
+      ? parsedInt
+      : isAction
+        ? new Date(Date.now() + 24 * 3600 * 1000)
+        : new Date(Math.max(Date.now() + 3600 * 1000, validBase + 7 * 86400 * 1000));
+    if (!parsedInt || Number.isNaN(parsedInt.getTime())) {
+      startDate.setMinutes(0, 0, 0);
+      if (isAction) startDate.setHours(10);
+    }
     const endDate = new Date(startDate.getTime() + (isAction ? 60 : 30) * 60 * 1000);
     const label = st === "Interview"
       ? `Interview: ${job.company || "Employer"} — ${job.title || "Role"}`

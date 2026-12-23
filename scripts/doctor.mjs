@@ -120,7 +120,16 @@ export function runDoctor({ env = null, profile = null, aiPrefs = null } = {}) {
     detail: hasPlaywright ? "Installed" : "Not installed yet (run: npm install; optional if using tracker/Docker only)",
   });
 
-  // 9) Writable local storage directory
+  // 9) Calendar sync readiness (booleans only, never prints tokens)
+  const gCalSet = Boolean(activeEnv.GOOGLE_CLIENT_ID && activeEnv.GOOGLE_CLIENT_SECRET && activeEnv.GOOGLE_REFRESH_TOKEN);
+  const caldavSet = Boolean(activeEnv.CALDAV_URL && activeEnv.CALDAV_USER && activeEnv.CALDAV_PASS);
+  checks.push({
+    name: "Calendar sync",
+    status: "ok",
+    detail: `Google Calendar: ${gCalSet ? "set" : "unset"} | CalDAV: ${caldavSet ? "set" : "unset"} | Live .ics feed: ready`,
+  });
+
+  // 10) Writable local storage directory
   let storageOk = false;
   try {
     fs.mkdirSync(STORAGE_DIR, { recursive: true });
