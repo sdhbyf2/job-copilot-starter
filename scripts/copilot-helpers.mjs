@@ -192,6 +192,55 @@ export function pickAnswerForQuestion(question = "", job = {}, profile = loadPro
   return clean(ans.summary) || clean(ans.motivation) || clean(ans.recentProjectOrAchievement) || "";
 }
 
+const KNOWN_AGENCY_NAMES = new Set([
+  "ohogroup", "harnham", "harnhamdataanalyticsrecruitment", "saltsearch", "ioassociates",
+  "trustinsoda", "maxwellbond", "clientserver", "sanderson", "hays", "haysspecialistrecruitment",
+  "searchability", "cathcarttechnology", "adriasolutions", "understandingrecruitment",
+  "spectrumitrecruitment", "lafosse", "robertwalters", "morganmckinley", "roberthalf",
+  "mcgregorboyall", "viquitrecruitment", "intecselect", "foxleytalent", "albertbow",
+  "carringtonrecruitmentsolutions", "lynxrecruitment", "ronaldjames", "devonshirehayes",
+  "avantirecruitment", "avanti", "sr2", "adecco", "randstad", "manpower", "kellyservices",
+  "michaelpage", "pagepersonnel", "reedglobal", "pertemps", "bluearrow", "brookstreet",
+]);
+
+const AGENCY_WORD_RE = /\b(?:recruitment|recruiting|recruiters?|staffing|talent\s+(?:partners?|solutions?|search)|resourcing|headhunt(?:er|ing)|employment\s+agency|temp(?:orary)?\s+agency|search\s+associates)\b/i;
+const AGENCY_URL_RE = /(?:aplitrak\.com|applybe\.com|broadbean|idibu|logicmelon|reed\.co\.uk|randstad|adecco|hays\.co\.uk|oho\.co\.uk|harnham\.com|client-server\.com|michaelpage|pagepersonnel)/i;
+const DIRECT_ATS_URL_RE = /(?:greenhouse\.io|ashbyhq\.com|lever\.co|myworkdayjobs\.com|apply\.workable\.com|bamboohr\.com|smartrecruiters\.com|teamtailor\.com|pinpointhq\.com|jobs\.nhs\.uk|trac\.jobs)/i;
+const AGENCY_JD_RE = /\b(?:our\s+client|my\s+client|on\s+behalf\s+of\s+(?:our|a)\s+client|working\s+with\s+(?:a|an)\s+(?:leading|fast[-\s]?growing|exciting|well[-\s]?backed|global)|confidential\s+client|undisclosed\s+client|leading\s+client\s+is\s+looking|temp[-\s]?to[-\s]?perm|through\s+our\s+agency)\b/i;
+
+export function classifyHiringSource(job = {}) {
+  const company = String(job?.company || "").trim();
+  const portal = String(job?.portal || "").trim();
+  const url = String(job?.applyUrl || "").trim();
+  const email = String(job?.contactEmail || job?.email || "").trim().toLowerCase();
+  const jd = String(job?.description || job?.jdText || "");
+  const normComp = normalizeCompany(company);
+  const reasons = [];
+
+  if (KNOWN_AGENCY_NAMES.has(normComp) || KNOWN_AGENCY_NAMES.has(normalizeCompany(portal))) {
+    reasons.push("known recruitment agency");
+  }
+  if (AGENCY_WORD_RE.test(company)) reasons.push("agency term in company name");
+  if (AGENCY_URL_RE.test(url) || /(?:aplitrak\.com|applybe\.com|broadbean\.net)$/i.test(email)) {
+    reasons.push("agency/relay URL or email");
+  }
+  if (AGENCY_JD_RE.test(jd)) reasons.push("client-role phrasing in description");
+
+  if (reasons.length) {
+    return { type: "agency", label: "Agency / Recruiter", reasons };
+  }
+  if (DIRECT_ATS_URL_RE.test(url)) {
+    return { type: "direct", label: "Direct Employer", reasons: ["direct employer ATS"] };
+  }
+  if (email && normComp.length >= 4) {
+    const dom = email.split("@")[1] || "";
+    if (dom && dom.replace(/[^a-z0-9]/g, "").includes(normComp.slice(0, 6))) {
+      return { type: "direct", label: "Direct Employer", reasons: ["email domain matches employer"] };
+    }
+  }
+  return { type: "unknown", label: "Verify Employer", reasons: ["could not confirm agency vs direct"] };
+}
+
 function escapeIcsText(s = "") {
   return String(s ?? "")
     .replace(/\\/g, "\\\\")

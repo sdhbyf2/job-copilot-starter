@@ -20,6 +20,7 @@ import {
   appendSentLog,
   getMasterCvPath,
   buildCalendarEventsIcs,
+  classifyHiringSource,
 } from "./copilot-helpers.mjs";
 import { syncEmailOutcomes } from "./gmail-sync.mjs";
 import { discoverJobs } from "./discover.mjs";
@@ -181,7 +182,10 @@ function renderAppHtml() {
 </div>
 <div id="modal-bg" class="modal-bg" role="dialog" aria-modal="true"><div id="modal-card" class="modal-card"></div></div>
 <footer style="text-align:center;font-size:11.5px;color:var(--muted);padding:0 16px 24px;">
-  Local JobAgent &middot; Built by <a class="link" href="https://github.com/sdhbyf2/local-jobagent" target="_blank" rel="noopener noreferrer">@sdhbyf2</a> &middot; MIT License
+  Local JobAgent &middot; Built by <a class="link" href="https://github.com/sdhbyf2/local-jobagent" target="_blank" rel="noopener noreferrer">@sdhbyf2</a> &middot; MIT License &middot; Provided &ldquo;as is&rdquo; — verify all drafts &amp; recipients before sending &middot;
+  <a class="link" href="https://github.com/sdhbyf2/local-jobagent/blob/main/TERMS_AND_DISCLAIMER.md" target="_blank" rel="noopener noreferrer">Terms</a> &middot;
+  <a class="link" href="https://github.com/sdhbyf2/local-jobagent/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy</a> &middot;
+  <a class="link" href="https://github.com/sdhbyf2/local-jobagent/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
 </footer>
 <script>
 const APPLIED = ['Awaiting Response','Interview','Assessment','Offer','Interview Lost','Not Selected','Closed / On Hold','Email Bounced'];
@@ -316,6 +320,13 @@ function renderQueue() {
     if (state.qSearch && ![j.company, j.title, j.location, j.portal].join(' ').toLowerCase().includes(state.qSearch.toLowerCase())) return false;
     return true;
   });
+  const srcBadge = (j) => {
+    const hs = j.hiringSource || null;
+    if (!hs || !hs.type) return '';
+    if (hs.type === 'agency') return ' <span class="chip miss" title="' + esc((hs.reasons || []).join(', ')) + '">Agency / Recruiter</span>';
+    if (hs.type === 'direct') return ' <span class="chip ok" title="' + esc((hs.reasons || []).join(', ')) + '">Direct Employer</span>';
+    return '';
+  };
   el.innerHTML = '<div class="row-between"><div><h2 class="title">Ready Queue (' + allReady.length + ')</h2><p class="sub">Jobs discovered from your config/profile.json keywords or added manually.</p></div>' +
     '<button class="btn solid" id="btn-disc">Run Discovery</button></div>' +
     '<div class="toolbar">' +
@@ -324,7 +335,7 @@ function renderQueue() {
       '<span class="toolbar-meta">' + q.length + ' ready</span>' +
     '</div>' +
     '<div class="table-wrap"><table><thead><tr><th style="width:45%">Company &middot; Role</th><th style="width:25%">Location &middot; Portal</th><th style="width:30%">Actions</th></tr></thead><tbody>' +
-    (q.map(j => '<tr class="ar-row"><td class="lead"><strong>' + esc(j.company) + '</strong><span class="sep">&middot;</span><a class="link" href="' + esc(j.applyUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(j.title) + ' &#8599;</a>' + (j.matchScore ? '<div class="meta">Match: ' + esc(j.matchScore) + '%</div>' : '') + '</td>' +
+    (q.map(j => '<tr class="ar-row"><td class="lead"><strong>' + esc(j.company) + '</strong><span class="sep">&middot;</span><a class="link" href="' + esc(j.applyUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(j.title) + ' &#8599;</a>' + '<div class="meta">' + (j.matchScore ? 'Match: ' + esc(j.matchScore) + '%' : '') + srcBadge(j) + '</div></td>' +
       '<td data-label="Location">' + esc(j.location || '-') + ' &middot; ' + esc(j.portal || 'Portal') + '</td>' +
       '<td data-label="Actions"><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn primary" data-fill="' + esc(j.id) + '">Auto-Fill</button> <button class="btn" data-tailor="' + esc(j.id) + '">Cover Letter &amp; Email</button> <button class="btn" data-mark="' + esc(j.id) + '">Mark Applied</button> <button class="btn" data-del="' + esc(j.id) + '">Delete</button></div></td></tr>').join('') || '<tr><td colspan="3" style="text-align:center;color:var(--muted);padding:24px">No roles matching your filter. Set your keywords in My Profile and click Run Discovery, or use Add Job.</td></tr>') +
     '</tbody></table></div>';
@@ -525,7 +536,7 @@ function openTailorModal(job, draft, isFollowUp = false) {
     const subject = card.querySelector('#m-subj').value.trim();
     const body = card.querySelector('#m-body').value.trim();
     if (!to) { alert('Enter a recipient email address first.'); return; }
-    if (!confirm('Send this email to ' + to + '?')) return;
+    if (!confirm('Send this email to ' + to + '?\\n\\nReminder: verify recipient, Agency vs Direct wording, and factual accuracy before sending. You are solely responsible for submitted content.')) return;
     card.querySelector('#m-send').textContent = 'Sending...';
     const r = await post('/api/email-apply', { jobId: job.id, to, subject, body, attachCv: !isFollowUp });
     if (r.ok) { alert('Sent to ' + to + '!'); closeModal(); load(); }
@@ -928,7 +939,7 @@ const server = http.createServer(async (req, res) => {
       ? `${configuredAi.join(" → ")} → local fallback`
       : "local-deterministic ($0 offline)";
     return send(200, {
-      jobs: loadTracker(),
+      jobs: loadTracker().map((j) => ({ ...j, hiringSource: classifyHiringSource(j) })),
       profile: p,
       sentLog: loadSentLog(),
       cvFound,

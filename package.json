@@ -1,7 +1,7 @@
 {
   "name": "local-jobagent",
   "private": true,
-  "version": "1.4.0",
+  "version": "1.4.1",
   "type": "module",
   "description": "Portable, role-agnostic local Job Application Copilot with responsive Applied Roles tracker, Gmail IMAP outcome sync, Gmail SMTP email apply, and Playwright browser autofill.",
   "author": "sdhbyf2 (https://github.com/sdhbyf2)",

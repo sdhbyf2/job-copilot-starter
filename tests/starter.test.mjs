@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { classifyEmailOutcome } from "../scripts/gmail-sync.mjs";
 import { buildMimeEmail } from "../scripts/email-apply.mjs";
-import { daysSince, pickAnswerForQuestion, buildCalendarEventsIcs } from "../scripts/copilot-helpers.mjs";
+import { daysSince, pickAnswerForQuestion, buildCalendarEventsIcs, classifyHiringSource } from "../scripts/copilot-helpers.mjs";
 import { parseReedNextData, parseNhsJobsHtml, parseRssOrAtom, extractUkCity, isUkSearch } from "../scripts/discover.mjs";
 import { runDoctor } from "../scripts/doctor.mjs";
 import {
@@ -607,4 +607,35 @@ test("calendar sync supports Google Calendar REST, CalDAV, exact interviewAt, an
   const envTok = { CALENDAR_FEED_TOKEN: "0123456789abcdef0123456789abcdef" };
   assert.equal(verifyCalendarFeedToken("0123456789abcdef0123456789abcdef", envTok), true);
   assert.equal(verifyCalendarFeedToken("wrong-token", envTok), false);
+});
+
+test("classifyHiringSource distinguishes agencies from direct employers and adjusts cover letter wording", () => {
+  const agencyJob = {
+    company: "Oho Group",
+    title: "Senior Backend Engineer",
+    applyUrl: "https://www.oho.co.uk/jobs/JL14-senior-backend-engineer/",
+    description: "Our client is a fast-growing business looking for a backend engineer.",
+  };
+  const directJob = {
+    company: "Monzo",
+    title: "Backend Engineer",
+    applyUrl: "https://boards.greenhouse.io/monzo/jobs/12345",
+    description: "Join our team at Monzo building banking infrastructure.",
+  };
+  assert.equal(classifyHiringSource(agencyJob).type, "agency");
+  assert.equal(classifyHiringSource(directJob).type, "direct");
+
+  const prof = {
+    fullName: "Alex Example",
+    answers: { motivation: "Excited to join {company} as {role}." },
+    preferences: { searchKeywords: ["backend"] },
+  };
+  const agencyDraft = buildDeterministicDraft(agencyJob, prof);
+  assert.match(agencyDraft, /Hi Oho Group Team,/);
+  assert.match(agencyDraft, /your client/);
+  assert.doesNotMatch(agencyDraft, /position at Oho Group|join Oho Group/i);
+
+  const directDraft = buildDeterministicDraft(directJob, prof);
+  assert.match(directDraft, /Hi Monzo Hiring Team,/);
+  assert.match(directDraft, /Monzo/);
 });

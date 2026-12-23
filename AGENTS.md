@@ -19,7 +19,7 @@ You are helping a user customize and operate **Local JobAgent**, a local-first, 
 - `scripts/playwright-apply.mjs` — Persistent Chrome Playwright autofiller (`local_storage_records/browser_profile/`) that uploads the CV (optional when a role has no file input), fills factual fields + written answers, and pauses cleanly at CAPTCHAs/logins.
 - `scripts/doctor.mjs` — Read-only preflight check (`npm run doctor`) verifying Node, profile placeholders, CV path, `.env.local` booleans, Discovery sources, AI deprecation warnings, server binding, Playwright, and storage permissions without ever printing secrets.
 - `CLAUDE.md`, `.github/copilot-instructions.md`, `.cursor/rules/local-jobagent.mdc` — Auto-discovery pointers directing Claude Code, GitHub Copilot, and Cursor to this file.
-- `SECURITY.md` — Local-first security model and vulnerability reporting instructions.
+- `SECURITY.md`, `TERMS_AND_DISCLAIMER.md`, `PRIVACY.md` — Local-first security model, broad "AS IS" legal disclaimer, zero-collection privacy policy, and vulnerability reporting.
 - `tests/starter.test.mjs` — Node built-in test suite (`npm test`).
 - `extension/` — Lightweight Manifest V3 Chrome extension (`Save Job` popup clipping title, URL, selected JD, and `mailto:` email strictly to `127.0.0.1:4456/api/add-job`).
 - `Dockerfile`, `docker-compose.yml`, `.dockerignore` — Lightweight `node:22-alpine` container for self-hosting (dashboard, discovery, drafts, SMTP/IMAP, AI routing; skips browser binary download).

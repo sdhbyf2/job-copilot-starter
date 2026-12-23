@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { TAILORED_DIR, ensureDirs, loadEnvLocal, loadProfile, loadAiPreferences, normalizeCompany } from "./copilot-helpers.mjs";
+import { TAILORED_DIR, ensureDirs, loadEnvLocal, loadProfile, loadAiPreferences, normalizeCompany, classifyHiringSource } from "./copilot-helpers.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 
@@ -74,6 +74,7 @@ export function scoreJobMatch(job = {}, profile = loadProfile()) {
 
 export function buildDeterministicDraft(job = {}, profile = loadProfile(), match = null) {
   const info = match || scoreJobMatch(job, profile);
+  const src = classifyHiringSource(job);
   const company = job.company || "your team";
   const role = job.title || "this role";
   const name = profile.fullName && !/YOUR FULL NAME/i.test(profile.fullName) ? profile.fullName : "Candidate";
@@ -84,9 +85,19 @@ export function buildDeterministicDraft(job = {}, profile = loadProfile(), match
   };
   const summary = cleanAns(profile?.answers?.summary);
   const motivationRaw = cleanAns(profile?.answers?.motivation);
+  const defaultOpening = src.type === "agency"
+    ? `I am writing regarding the ${role} position you are recruiting for on behalf of your client.`
+    : src.type === "direct"
+      ? `I am excited to apply for the ${role} position at ${company}.`
+      : `I am writing regarding the ${role} opportunity (${company}).`;
   const motivation = motivationRaw
-    ? motivationRaw.replace(/\{company\}/gi, company).replace(/\{role\}/gi, role)
-    : `I am excited to apply for the ${role} position at ${company}.`;
+    ? (src.type === "agency"
+        ? motivationRaw.replace(/\bat\s+\{company\}/gi, "with your client").replace(/\{company\}/gi, "your client").replace(/\{role\}/gi, role)
+        : motivationRaw.replace(/\{company\}/gi, company).replace(/\{role\}/gi, role))
+    : defaultOpening;
+  const greeting = src.type === "agency"
+    ? `Hi ${company} Team,`
+    : `Hi ${company} Hiring Team,`;
   const project = cleanAns(profile?.answers?.recentProjectOrAchievement);
   const certs = String(profile?.preferences?.certifications || "").trim();
   const avail = String(profile?.preferences?.availability || "").trim();
@@ -96,7 +107,7 @@ export function buildDeterministicDraft(job = {}, profile = loadProfile(), match
     .join(" | ");
 
   const lines = [
-    `Hi ${company} Hiring Team,`,
+    greeting,
     ``,
     motivation,
     summary ? `\n${summary}` : "",

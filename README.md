@@ -161,7 +161,7 @@ The first time you click **Auto-Fill in Chrome**, Playwright opens a dedicated l
 | --- | --- |
 | `npm start` | Start the local dashboard on `http://127.0.0.1:4456` |
 | `npm run doctor` | Read-only preflight check (profile, CV, `.env.local` booleans, AI deprecation warnings, storage — never prints secrets) |
-| `npm test` | Run the automated unit test suite (`17 / 17` checks) |
+| `npm test` | Run the automated unit test suite (`18 / 18` checks) |
 | `npm run discover` | Pull fresh local & remote jobs across Reed UK, NHS Jobs, Adzuna, RSS, Remotive, Arbeitnow, Himalayas & ATS boards |
 | `npm run tailor` | Test offline/AI match scoring & cover letter drafting from the CLI |
 | `npm run email-apply` | Send a direct SMTP application email with PDF CV attached |
@@ -213,10 +213,11 @@ See [`MOBILE_AND_FREE_AI_GUIDE.md`](./MOBILE_AND_FREE_AI_GUIDE.md) — full step
 
 ---
 
-## Privacy & Safety
+## Privacy, Terms, Legal Disclaimer & Safety
 - All personal data lives strictly in `.env.local`, `config/ai-preferences.json`, `cv/`, and `local_storage_records/` — all ignored by `.gitignore`.
 - Never commit `.env.local`, `config/ai-preferences.json`, `local_storage_records/browser_profile/`, or populated `job_applications.json`.
 - Playwright autofill never solves or bypasses CAPTCHAs or login gates.
+- **Provided "AS IS" with no warranty or liability.** Review every generated CV, cover letter, answer, recipient, and Agency vs. Direct wording before sending. Full terms: [`TERMS_AND_DISCLAIMER.md`](./TERMS_AND_DISCLAIMER.md) · [`PRIVACY.md`](./PRIVACY.md) · [`SECURITY.md`](./SECURITY.md) · [`LICENSE`](./LICENSE).
 
 ## Contributing & Support
 If this tool helped organize your job search, please **star the repository** so others can find it, and feel free to open an issue or pull request for new job-board parsers, ATS selectors, or UI improvements.
