@@ -20,6 +20,8 @@ import {
 import { syncEmailOutcomes } from "./gmail-sync.mjs";
 import { discoverJobs } from "./discover.mjs";
 import { autofillJobInBrowser } from "./playwright-apply.mjs";
+import { tailorForJob } from "./tailor.mjs";
+import { sendEmailApplication } from "./email-apply.mjs";
 
 loadEnvLocal();
 const HOST = process.env.HOST || "127.0.0.1";
@@ -92,6 +94,12 @@ function renderAppHtml() {
   .field { display:flex; flex-direction:column; gap:5px; font-size:12px; }
   .field label { color:var(--muted); font-weight:600; }
   .hide { display:none; }
+  .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.72); z-index:90; display:none; align-items:center; justify-content:center; padding:14px; }
+  .modal-bg.open { display:flex; }
+  .modal-card { background:var(--card); border:1px solid var(--border); border-radius:12px; width:min(760px,96vw); max-height:90vh; overflow:auto; padding:18px; }
+  .chip { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; border:1px solid var(--border); background:var(--panel); margin:2px 4px 2px 0; }
+  .chip.ok { color:#4ade80; border-color:rgba(34,197,94,.4); }
+  .chip.miss { color:#fbbf24; border-color:rgba(245,158,11,.4); }
   @media (max-width:1100px) { .kpis { grid-template-columns:repeat(3,minmax(0,1fr)); } }
   @media (max-width:860px) {
     .container { padding:12px; }
@@ -122,19 +130,22 @@ function renderAppHtml() {
   <button class="nav-btn" data-tab="queue">Ready Queue</button>
   <button class="nav-btn" data-tab="add">Add Job</button>
   <button class="nav-btn" data-tab="profile">My Profile</button>
+  <button class="nav-btn" data-tab="settings">Settings</button>
 </nav>
 <div class="container">
   <section id="tab-applied" class="panel"></section>
   <section id="tab-queue" class="panel hide"></section>
   <section id="tab-add" class="panel hide"></section>
   <section id="tab-profile" class="panel hide"></section>
+  <section id="tab-settings" class="panel hide"></section>
 </div>
+<div id="modal-bg" class="modal-bg" role="dialog" aria-modal="true"><div id="modal-card" class="modal-card"></div></div>
 <footer style="text-align:center;font-size:11.5px;color:var(--muted);padding:0 16px 24px;">
   Job Copilot Starter &middot; Built by <a class="link" href="https://github.com/sdhbyf2/job-copilot-starter" target="_blank" rel="noopener noreferrer">@sdhbyf2</a> &middot; MIT License
 </footer>
 <script>
 const APPLIED = ['Awaiting Response','Interview','Assessment','Offer','Interview Lost','Not Selected','Email Bounced'];
-let state = { jobs: [], profile: {}, tab: 'applied', statusFilter: '', q: '', sort: 'newest', qSearch: '', qPortal: '', editingProfile: false, expanded: {} };
+let state = { jobs: [], profile: {}, config: {}, tab: 'applied', statusFilter: '', q: '', sort: 'newest', qSearch: '', qPortal: '', editingProfile: false, expanded: {} };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm = j => APPLIED.includes(j.status) ? j.status : (j.status === 'Applied' ? 'Awaiting Response' : j.status);
 
@@ -142,6 +153,7 @@ async function load() {
   const r = await fetch('/api/data').then(x => x.json());
   state.jobs = r.jobs || [];
   state.profile = r.profile || {};
+  state.config = r.config || {};
   render();
 }
 async function post(url, body) {
@@ -236,9 +248,9 @@ function renderQueue() {
       '<span class="toolbar-meta">' + q.length + ' ready</span>' +
     '</div>' +
     '<div class="table-wrap"><table><thead><tr><th style="width:45%">Company &middot; Role</th><th style="width:25%">Location &middot; Portal</th><th style="width:30%">Actions</th></tr></thead><tbody>' +
-    (q.map(j => '<tr class="ar-row"><td class="lead"><strong>' + esc(j.company) + '</strong><span class="sep">&middot;</span><a class="link" href="' + esc(j.applyUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(j.title) + ' &#8599;</a></td>' +
+    (q.map(j => '<tr class="ar-row"><td class="lead"><strong>' + esc(j.company) + '</strong><span class="sep">&middot;</span><a class="link" href="' + esc(j.applyUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(j.title) + ' &#8599;</a>' + (j.matchScore ? '<div class="meta">Match: ' + esc(j.matchScore) + '%</div>' : '') + '</td>' +
       '<td data-label="Location">' + esc(j.location || '-') + ' &middot; ' + esc(j.portal || 'Portal') + '</td>' +
-      '<td data-label="Actions"><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn primary" data-fill="' + esc(j.id) + '">Auto-Fill in Chrome</button> <button class="btn" data-mark="' + esc(j.id) + '">Mark Applied</button> <button class="btn" data-del="' + esc(j.id) + '">Delete</button></div></td></tr>').join('') || '<tr><td colspan="3" style="text-align:center;color:var(--muted);padding:24px">No roles matching your filter. Set your keywords in My Profile and click Run Discovery, or use Add Job.</td></tr>') +
+      '<td data-label="Actions"><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn primary" data-fill="' + esc(j.id) + '">Auto-Fill</button> <button class="btn" data-tailor="' + esc(j.id) + '">Cover Letter &amp; Email</button> <button class="btn" data-mark="' + esc(j.id) + '">Mark Applied</button> <button class="btn" data-del="' + esc(j.id) + '">Delete</button></div></td></tr>').join('') || '<tr><td colspan="3" style="text-align:center;color:var(--muted);padding:24px">No roles matching your filter. Set your keywords in My Profile and click Run Discovery, or use Add Job.</td></tr>') +
     '</tbody></table></div>';
   el.querySelector('#q-search').oninput = e => {
     const pos = e.target.selectionStart;
@@ -345,12 +357,75 @@ function renderProfile() {
     load();
   };
 }
+function closeModal() { document.getElementById('modal-bg').classList.remove('open'); }
+function openTailorModal(job, draft) {
+  const bg = document.getElementById('modal-bg');
+  const card = document.getElementById('modal-card');
+  const matched = (draft.matched || []).map(k => '<span class="chip ok">' + esc(k) + '</span>').join('');
+  const missing = (draft.missing || []).map(k => '<span class="chip miss">' + esc(k) + '</span>').join('');
+  card.innerHTML =
+    '<div class="row-between"><div><h2 class="title" style="margin:0">' + esc(job.company) + ' &middot; ' + esc(job.title) + '</h2>' +
+    '<p class="sub" style="margin:2px 0 0">Match score: <strong>' + esc(draft.score) + '%</strong> &middot; Generator: <code>' + esc(draft.provider) + '</code></p></div>' +
+    '<button class="btn" id="m-close">Close</button></div>' +
+    '<div style="margin-bottom:10px">' + (matched || '<span class="meta">Add keywords in My Profile to improve match scoring.</span>') + missing + '</div>' +
+    '<div class="field"><label>Cover Letter / Email Draft (edit before sending)</label><textarea id="m-body" rows="10">' + esc(draft.coverLetter || '') + '</textarea></div>' +
+    '<div class="form-grid" style="margin-top:10px">' +
+      '<div class="field"><label>Recipient Email (optional direct apply)</label><input id="m-to" type="email" placeholder="hiring@company.com"/></div>' +
+      '<div class="field"><label>Email Subject</label><input id="m-subj" value="Application: ' + esc(job.title) + '"/></div>' +
+    '</div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">' +
+      '<button class="btn" id="m-copy">Copy Draft</button>' +
+      '<button class="btn solid" id="m-send">Send via SMTP (attaches Master CV)</button>' +
+    '</div>';
+  bg.classList.add('open');
+  card.querySelector('#m-close').onclick = closeModal;
+  card.querySelector('#m-copy').onclick = () => { navigator.clipboard?.writeText(card.querySelector('#m-body').value); card.querySelector('#m-copy').textContent = 'Copied!'; };
+  card.querySelector('#m-send').onclick = async () => {
+    const to = card.querySelector('#m-to').value.trim();
+    const subject = card.querySelector('#m-subj').value.trim();
+    const body = card.querySelector('#m-body').value.trim();
+    if (!to) { alert('Enter a recipient email address first.'); return; }
+    if (!confirm('Send this application with your Master CV attached to ' + to + '?')) return;
+    card.querySelector('#m-send').textContent = 'Sending...';
+    const r = await post('/api/email-apply', { jobId: job.id, to, subject, body });
+    if (r.ok) { alert('Sent to ' + to + '!'); closeModal(); load(); }
+    else { alert(r.error || 'Could not send email.'); card.querySelector('#m-send').textContent = 'Send via SMTP (attaches Master CV)'; }
+  };
+}
+function renderSettings() {
+  const el = document.getElementById('tab-settings');
+  const c = state.config || {};
+  const rows = [
+    ['Gmail / IMAP Status', c.imapConfigured ? 'Configured (' + c.imapHost + ':' + c.imapPort + ')' : 'Not set — add GMAIL_USER & GMAIL_APP_PASSWORD in .env.local'],
+    ['SMTP Email Apply', c.smtpConfigured ? 'Configured (daily cap: ' + c.dailyLimit + ')' : 'Not set — add GMAIL_APP_PASSWORD or SMTP_* in .env.local'],
+    ['Master CV File', c.cvFound ? 'Found in cv/ folder' : 'Missing — add your PDF in cv/ and set path in My Profile'],
+    ['Cover Letter Generator', c.aiProvider || 'local-deterministic ($0 offline)'],
+    ['Server Binding', c.hostLabel || '127.0.0.1 (local only)'],
+    ['Sync Lookback', c.syncSince || 'Rolling 90 days'],
+  ];
+  el.innerHTML =
+    '<div class="row-between"><div><h2 class="title">Settings &amp; Connection Status</h2><p class="sub">Read-only status from <code>.env.local</code>. Raw passwords and API keys are never shown in the browser.</p></div>' +
+    '<button class="btn primary" id="btn-test-imap">Test Gmail IMAP</button></div>' +
+    '<div class="kv-grid">' + rows.map(([k, v]) =>
+      '<div class="kv"><div class="kv-k">' + esc(k) + '</div><div class="kv-v" style="color:' + (/^Configured|^Found/.test(v) ? '#4ade80' : (/^Not set|^Missing/.test(v) ? 'var(--muted)' : 'var(--text)')) + '">' + esc(v) + '</div></div>'
+    ).join('') + '</div>' +
+    '<div id="imap-test-out" class="meta"></div>';
+  el.querySelector('#btn-test-imap').onclick = async e => {
+    e.target.textContent = 'Testing...';
+    const out = el.querySelector('#imap-test-out');
+    const r = await post('/api/test-imap', {});
+    e.target.textContent = 'Test Gmail IMAP';
+    out.textContent = r.ok ? 'Connected! Scanned ' + (r.totalScanned || 0) + ' emails (dry run — no files changed).' : ('Connection failed: ' + (r.error || 'Check .env.local'));
+    out.style.color = r.ok ? '#4ade80' : '#f87171';
+  };
+}
 function render() {
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
-  ['applied','queue','add','profile'].forEach(t => document.getElementById('tab-' + t).classList.toggle('hide', state.tab !== t));
-  renderApplied(); renderQueue(); renderAdd(); renderProfile();
+  ['applied','queue','add','profile','settings'].forEach(t => document.getElementById('tab-' + t).classList.toggle('hide', state.tab !== t));
+  renderApplied(); renderQueue(); renderAdd(); renderProfile(); renderSettings();
 }
 document.addEventListener('click', async e => {
+  if (e.target.id === 'modal-bg') { closeModal(); return; }
   const nb = e.target.closest('.nav-btn'); if (nb) { state.tab = nb.dataset.tab; render(); return; }
   const sf = e.target.closest('[data-sf]'); if (sf) { state.statusFilter = sf.dataset.sf; renderApplied(); return; }
   const tg = e.target.closest('[data-toggle]'); if (tg) { state.expanded[tg.dataset.toggle] = !state.expanded[tg.dataset.toggle]; renderApplied(); return; }
@@ -358,6 +433,7 @@ document.addEventListener('click', async e => {
   const bk = e.target.closest('[data-back]'); if (bk) { await post('/api/status', { id: bk.dataset.back, status: 'Ready to Apply' }); load(); return; }
   const dl = e.target.closest('[data-del]'); if (dl) { if (confirm('Remove this job from your local tracker?')) { await post('/api/delete', { id: dl.dataset.del }); load(); } return; }
   const mk = e.target.closest('[data-mark]'); if (mk) { await post('/api/status', { id: mk.dataset.mark, status: 'Awaiting Response' }); load(); return; }
+  const tl = e.target.closest('[data-tailor]'); if (tl) { const job = state.jobs.find(j => j.id === tl.dataset.tailor); if (!job) return; tl.textContent = 'Drafting...'; const d = await post('/api/tailor', { id: job.id }); tl.textContent = 'Cover Letter & Email'; if (d.ok) openTailorModal(job, d); else alert(d.error || 'Could not draft'); return; }
   const fl = e.target.closest('[data-fill]'); if (fl) { fl.textContent = 'Opening...'; const r = await post('/api/autofill', { id: fl.dataset.fill }); alert(r.ok ? (r.submitted ? 'Submitted!' : (r.blockedReason || 'Pre-filled in Chrome')) : (r.error || 'Error')); load(); return; }
 });
 document.addEventListener('change', async e => {
@@ -400,7 +476,54 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/api/data") {
     const p = loadProfile();
-    return send(200, { jobs: loadTracker(), profile: p, sentLog: loadSentLog(), cvFound: Boolean(getMasterCvPath(p)) });
+    const cvFound = Boolean(getMasterCvPath(p));
+    const aiProvider = process.env.OLLAMA_URL
+      ? `Ollama (${process.env.OLLAMA_MODEL || "llama3.2"}) + local fallback`
+      : process.env.GROQ_API_KEY
+        ? "Groq free tier + local fallback"
+        : process.env.GEMINI_API_KEY
+          ? "Gemini free tier + local fallback"
+          : "local-deterministic ($0 offline)";
+    return send(200, {
+      jobs: loadTracker(),
+      profile: p,
+      sentLog: loadSentLog(),
+      cvFound,
+      config: {
+        imapConfigured: Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD),
+        smtpConfigured: Boolean((process.env.SMTP_USER || process.env.GMAIL_USER) && (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)),
+        imapHost: process.env.IMAP_HOST || "imap.gmail.com",
+        imapPort: Number(process.env.IMAP_PORT || 993),
+        syncSince: process.env.GMAIL_SYNC_SINCE || "Rolling 90 days",
+        dailyLimit: Math.max(1, Number(process.env.AUTO_EMAIL_DAILY_LIMIT || 15)),
+        hostLabel: HOST === "0.0.0.0" ? "0.0.0.0 (LAN mode)" : `${HOST} (local only)`,
+        aiProvider,
+        cvFound,
+      },
+    });
+  }
+  if (req.method === "POST" && url.pathname === "/api/test-imap") {
+    try { return send(200, await syncEmailOutcomes({ dryRun: true })); }
+    catch (err) { return send(500, { ok: false, error: err?.message || "IMAP connection failed" }); }
+  }
+  if (req.method === "POST" && url.pathname === "/api/tailor") {
+    try {
+      const b = await readJson(req);
+      const job = loadTracker().find((j) => j.id === b.id);
+      if (!job) return send(404, { ok: false, error: "Job not found" });
+      const draft = await tailorForJob(job);
+      return send(200, { ok: true, ...draft });
+    } catch (err) {
+      return send(500, { ok: false, error: err?.message || "Could not generate draft" });
+    }
+  }
+  if (req.method === "POST" && url.pathname === "/api/email-apply") {
+    try {
+      const b = await readJson(req);
+      return send(200, await sendEmailApplication({ jobId: b.jobId, to: b.to, subject: b.subject, body: b.body, dryRun: Boolean(b.dryRun) }));
+    } catch (err) {
+      return send(400, { ok: false, error: err?.message || "Could not send email" });
+    }
   }
   if (req.method === "POST" && url.pathname === "/api/delete") {
     const b = await readJson(req);

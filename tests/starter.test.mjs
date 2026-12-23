@@ -1,0 +1,143 @@
+/**
+ * Job Copilot Starter — https://github.com/sdhbyf2/job-copilot-starter
+ * @author @sdhbyf2
+ * @license MIT
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { classifyEmailOutcome } from "../scripts/gmail-sync.mjs";
+import { buildMimeEmail } from "../scripts/email-apply.mjs";
+import { scoreJobMatch, buildDeterministicDraft } from "../scripts/tailor.mjs";
+
+test("detects LinkedIn rejection token in raw HTML payload", () => {
+  const res = classifyEmailOutcome(
+    "Your application to Operations Analyst at Example Corp",
+    "Your update from Example Corp",
+    "LinkedIn <jobs-noreply@linkedin.com>",
+    '<a href="https://www.linkedin.com/jobs/?trk=email_jobs_application_rejected_01">View</a>',
+  );
+  assert.equal(res.kind, "Not Selected");
+  assert.match(res.reason, /Operations Analyst/i);
+});
+
+test("detects LinkedIn viewed token as informational confirmation", () => {
+  const res = classifyEmailOutcome(
+    "Your application was viewed by Example Corp",
+    "Your application was viewed",
+    "LinkedIn <jobs-noreply@linkedin.com>",
+    '<a href="https://www.linkedin.com/jobs/?trk=email_jobs_application_viewed_01">View</a>',
+  );
+  assert.equal(res.kind, "Confirmation");
+});
+
+test("classifies explicit rejections, bounces, and cognitive assessments", () => {
+  assert.equal(
+    classifyEmailOutcome(
+      "Update on your application",
+      "Unfortunately, we won't be proceeding with your application.",
+      "talent@example.com",
+    ).kind,
+    "Not Selected",
+  );
+  assert.equal(
+    classifyEmailOutcome(
+      "Lead Designer - Example Co",
+      "Thank you for applying. On this occasion, your resume was not selected for the next stage.",
+      "jobs@workablemail.com",
+    ).kind,
+    "Not Selected",
+  );
+  assert.equal(
+    classifyEmailOutcome(
+      "Next step with Example Co",
+      "Next is a short cognitive assessment measuring pattern recognition.",
+      "hiring@example.com",
+    ).kind,
+    "Assessment",
+  );
+  assert.equal(
+    classifyEmailOutcome(
+      "Delivery Status Notification (Failure)",
+      "Address not found",
+      "MAILER-DAEMON@googlemail.com",
+    ).kind,
+    "Bounce",
+  );
+});
+
+test("keeps generic application confirmations and high-volume notes as Confirmation", () => {
+  assert.equal(
+    classifyEmailOutcome(
+      "Thank you for applying",
+      "Thank you for applying to Example Co! We have received your application and will review it soon.",
+      "noreply@example.com",
+    ).kind,
+    "Confirmation",
+  );
+  assert.equal(
+    classifyEmailOutcome(
+      "Application update",
+      "We are unable to personally respond to every applicant due to high volume.",
+      "careers@example.com",
+    ).kind,
+    "ignore",
+  );
+});
+
+test("buildMimeEmail builds multipart MIME with PDF attachment", () => {
+  const tmpFile = path.join(os.tmpdir(), `jc-test-${Date.now()}.pdf`);
+  fs.writeFileSync(tmpFile, Buffer.from("%PDF-1.4 sample"));
+  try {
+    const mime = buildMimeEmail({
+      from: "sender@example.com",
+      to: "hiring@example.com",
+      subject: "Application — Project Manager",
+      body: "Hello hiring team,\nPlease find my CV attached.",
+      attachmentPath: tmpFile,
+      attachmentFilename: "Candidate_CV.pdf",
+    });
+    assert.match(mime, /Content-Type: multipart\/mixed;/);
+    assert.match(mime, /filename="Candidate_CV\.pdf"/);
+    assert.match(mime, /To: hiring@example\.com/);
+    assert.doesNotMatch(mime, /undefined|null/);
+  } finally {
+    fs.unlinkSync(tmpFile);
+  }
+});
+
+test("scoreJobMatch and buildDeterministicDraft work for any profession", () => {
+  const profile = {
+    fullName: "Jordan Lee",
+    email: "jordan@example.org",
+    phone: "+44 7123 456789",
+    links: { linkedin: "https://linkedin.com/in/jordan-lee" },
+    preferences: {
+      targetRoles: ["Operations Manager"],
+      searchKeywords: ["budgeting", "logistics", "stakeholders"],
+      workAuthorizationNote: "Eligible to work full-time without sponsorship.",
+    },
+    answers: {
+      summary: "Operations manager skilled in budgeting, logistics, and vendor coordination.",
+      motivation: "Excited to contribute to {company} as {role}.",
+      recentProjectOrAchievement: "Cut warehouse turnaround times by 18% through process mapping.",
+    },
+  };
+  const job = {
+    company: "Northstar Logistics",
+    title: "Operations Manager",
+    description: "Manage budgeting, logistics workflows, vendor relationships, and stakeholders.",
+  };
+  const match = scoreJobMatch(job, profile);
+  assert.ok(match.score >= 60, `Expected match >= 60, got ${match.score}`);
+  assert.ok(match.matched.includes("budgeting"));
+  assert.ok(match.matched.includes("logistics"));
+
+  const draft = buildDeterministicDraft(job, profile, match);
+  assert.match(draft, /Northstar Logistics/);
+  assert.match(draft, /Operations Manager/);
+  assert.match(draft, /Cut warehouse turnaround times/);
+  assert.doesNotMatch(draft, /\{company\}|\{role\}/);
+});

@@ -14,9 +14,12 @@
   "scripts": {
     "start": "node scripts/server.mjs",
     "serve": "node scripts/server.mjs",
+    "test": "node --test tests/*.test.mjs",
     "sync-emails": "node scripts/gmail-sync.mjs",
     "sync-emails:dry": "node scripts/gmail-sync.mjs --dry-run",
-    "discover": "node scripts/discover.mjs"
+    "discover": "node scripts/discover.mjs",
+    "tailor": "node scripts/tailor.mjs",
+    "email-apply": "node scripts/email-apply.mjs"
   },
   "dependencies": {
     "playwright": "^1.55.0"

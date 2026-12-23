@@ -1,13 +1,14 @@
 # Job Copilot Starter
 
+[![CI](https://github.com/sdhbyf2/job-copilot-starter/actions/workflows/ci.yml/badge.svg)](https://github.com/sdhbyf2/job-copilot-starter/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-c9b58d.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933.svg?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Local-First](https://img.shields.io/badge/Local--First-Zero%20API%20Keys-22c55e.svg)](#privacy--safety)
+[![Local-First](https://img.shields.io/badge/Local--First-\$0%20Cost-22c55e.svg)](#why-use-this)
 [![Playwright](https://img.shields.io/badge/Autofill-Playwright-45ba4b.svg?logo=playwright&logoColor=white)](https://playwright.dev/)
 
-A **local-first, role-agnostic** job application tracker and copilot for **any profession** (operations, finance, healthcare, design, marketing, engineering, sales, education, and more).
+**The \$0, local-first job tracker that auto-fills applications with Playwright, drafts tailored cover letters, sends direct CV emails via SMTP, and automatically detects LinkedIn/Gmail rejections, bounces, and interviews.**
 
-No SaaS subscription. No cloud database. No AI API keys required. **Everything stays on your machine.**
+Works for **any profession** (operations, finance, healthcare, design, marketing, engineering, sales, education, and more). No Docker. No cloud database. No mandatory paid AI subscription. **Everything stays on your machine.**
 
 ![Job Copilot Starter — Desktop Applied Roles & Outcome Tracker](./docs/preview-desktop.png)
 
@@ -20,11 +21,15 @@ No SaaS subscription. No cloud database. No AI API keys required. **Everything s
 | Feature | Spreadsheets | SaaS Trackers | Job Copilot Starter |
 | --- | :---: | :---: | :---: |
 | Runs 100% locally (your data stays private) | Yes | No | **Yes** |
-| Gmail IMAP auto-sync (rejections, interviews, bounces) | No | Paid | **Yes (zero dependencies)** |
+| Automatic Gmail/LinkedIn IMAP sync (rejections, interviews, bounces) | No | Paid | **Yes (zero dependencies)** |
 | Playwright browser autofill + CV upload | No | Limited | **Yes (pauses at CAPTCHAs)** |
+| Direct SMTP email apply with CV PDF attachment | No | No | **Yes (zero dependencies)** |
+| Multi-board free discovery (Remotive, Arbeitnow, Himalayas + ATS) | No | Paid | **Yes (no logins)** |
+| Keyword match score + cover letter drafts (`$0` offline or free AI) | No | Paid | **Yes (Ollama / Groq / Gemini)** |
+| Read-only **Settings** tab + 1-click **Test Gmail IMAP** | No | — | **Yes** |
 | Works for any profession via `config/profile.json` | Manual | Yes | **Yes** |
-| Responsive desktop table + mobile card layout | Poor | Varies | **Yes** |
-| Free & MIT licensed | — | No | **Yes** |
+| Responsive full-width table + mobile card layout | Poor | Varies | **Yes** |
+| Automated unit tests + GitHub Actions CI + MIT license | — | No | **Yes** |
 
 ---
 
