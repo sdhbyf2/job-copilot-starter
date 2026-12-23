@@ -8,6 +8,7 @@ local_storage_records/browser_profile/
 local_storage_records/tailored_cvs/*.pdf
 local_storage_records/tailored_cvs/*.docx
 local_storage_records/job_applications.json
+config/ai-preferences.json
 local_storage_records/sent_log.json
 local_storage_records/send_state.json
 local_storage_records/email_outcomes_report.json

@@ -17,6 +17,9 @@ import {
   buildFollowUpDraft,
   buildTailoredCvHtml,
   listConfiguredAiProviders,
+  resolveProviderOrder,
+  resolveModelForTask,
+  callAiText,
   extractJsonBlock,
   sanitizeTailoredJson,
   buildDeterministicPrep,
@@ -255,4 +258,38 @@ test("universal AI helpers, fallback order, and anti-hallucination guardrail wor
   assert.equal(prep.provider, "local-deterministic");
   assert.equal(prep.screeningAnswers.length, 3);
   assert.match(prep.screeningAnswers[0].answer, /Project Lead at Acme/);
+});
+
+test("custom provider order, fast/strong model tiers, and HTTP 429 fallback work", async () => {
+  const env = {
+    AI_PROVIDER_ORDER: "groq,gemini,ollama",
+    GROQ_API_KEY: "test-groq",
+    GEMINI_API_KEY: "test-gem",
+    OLLAMA_URL: "http://127.0.0.1:11434",
+  };
+  const order = resolveProviderOrder(env);
+  assert.deepEqual(order.slice(0, 3), ["groq", "gemini", "ollama"]);
+  assert.equal(resolveModelForTask("groq", "coverLetter", env), "openai/gpt-oss-20b");
+  assert.equal(resolveModelForTask("groq", "cv", env), "openai/gpt-oss-120b");
+  assert.equal(
+    resolveModelForTask("gemini", "coverLetter", env, { taskTiers: { coverLetter: "strong" }, models: { gemini: { strong: "custom-flash" } } }),
+    "custom-flash",
+  );
+
+  const called = [];
+  const fakeFetch = async (url) => {
+    called.push(String(url));
+    if (String(url).includes("groq.com")) return { ok: false, status: 429, json: async () => ({}) };
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ candidates: [{ content: { parts: [{ text: "Fallback succeeded" }] } }] }),
+    };
+  };
+  const res = await callAiText("Hello", { task: "coverLetter", env, prefs: {}, fetchImpl: fakeFetch });
+  assert.equal(res.text, "Fallback succeeded");
+  assert.match(res.provider, /^gemini:/);
+  assert.equal(called.length, 2);
+  assert.match(res.attempts[0].status, /429/);
+  assert.equal(res.attempts[1].status, "ok");
 });

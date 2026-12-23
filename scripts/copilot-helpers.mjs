@@ -17,6 +17,7 @@ export const TRACKER_FILE = path.join(STORAGE_DIR, "job_applications.json");
 export const SENT_LOG_FILE = path.join(STORAGE_DIR, "sent_log.json");
 export const SEND_STATE_FILE = path.join(STORAGE_DIR, "send_state.json");
 export const PROFILE_FILE = path.join(ROOT_DIR, "config", "profile.json");
+export const AI_PREFS_FILE = path.join(ROOT_DIR, "config", "ai-preferences.json");
 export const ENV_LOCAL_PATH = path.join(ROOT_DIR, ".env.local");
 
 export const APPLIED_STATUSES = [
@@ -58,6 +59,22 @@ export function loadProfile() {
 export function saveProfile(profile) {
   ensureDirs();
   fs.writeFileSync(PROFILE_FILE, JSON.stringify(profile, null, 2), "utf8");
+}
+
+export function loadAiPreferences() {
+  ensureDirs();
+  if (!fs.existsSync(AI_PREFS_FILE)) return {};
+  try {
+    const data = JSON.parse(fs.readFileSync(AI_PREFS_FILE, "utf8"));
+    return data && typeof data === "object" ? data : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveAiPreferences(prefs) {
+  ensureDirs();
+  fs.writeFileSync(AI_PREFS_FILE, JSON.stringify(prefs, null, 2), "utf8");
 }
 
 export function loadTracker() {

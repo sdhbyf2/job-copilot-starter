@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { TAILORED_DIR, ensureDirs, loadEnvLocal, loadProfile, normalizeCompany } from "./copilot-helpers.mjs";
+import { TAILORED_DIR, ensureDirs, loadEnvLocal, loadProfile, loadAiPreferences, normalizeCompany } from "./copilot-helpers.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 
@@ -100,63 +100,147 @@ export function buildDeterministicDraft(job = {}, profile = loadProfile(), match
   return lines.filter((l, i, arr) => l !== "" || (i > 0 && arr[i - 1] !== "")).join("\n").trim();
 }
 
-export function listConfiguredAiProviders(env = process.env) {
-  const out = [];
-  if (env.OLLAMA_URL) out.push(`ollama:${env.OLLAMA_MODEL || "llama3.2"}`);
-  if (env.OPENAI_API_KEY) out.push(`openai:${env.OPENAI_MODEL || "gpt-4o-mini"}`);
-  if (env.ANTHROPIC_API_KEY) out.push(`anthropic:${env.ANTHROPIC_MODEL || "claude-sonnet-4-20250514"}`);
-  if (env.OPENROUTER_API_KEY) out.push(`openrouter:${env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free"}`);
-  if (env.GROQ_API_KEY) out.push(`groq:${env.GROQ_MODEL || "openai/gpt-oss-20b"}`);
-  if (env.GEMINI_API_KEY) out.push(`gemini:${env.GEMINI_MODEL || "gemini-3.8-flash"}`);
-  return out;
+export const DEFAULT_PROVIDER_ORDER = ["ollama", "openai", "anthropic", "openrouter", "groq", "gemini"];
+
+export const DEFAULT_TASK_TIERS = {
+  coverLetter: "fast",
+  cv: "strong",
+  prep: "strong",
+};
+
+export const PROVIDER_MODEL_CATALOG = {
+  ollama: {
+    label: "Ollama (Local Offline)",
+    fast: "llama3.2",
+    strong: "qwen2.5-coder:7b",
+    presets: ["llama3.2", "qwen2.5-coder:7b", "mistral", "gemma3:4b"],
+  },
+  openai: {
+    label: "OpenAI",
+    fast: "gpt-4o-mini",
+    strong: "gpt-4o",
+    presets: ["gpt-4o-mini", "gpt-4o", "o3-mini"],
+  },
+  anthropic: {
+    label: "Anthropic Claude",
+    fast: "claude-3-5-haiku-latest",
+    strong: "claude-sonnet-4-20250514",
+    presets: ["claude-3-5-haiku-latest", "claude-sonnet-4-20250514"],
+  },
+  openrouter: {
+    label: "OpenRouter",
+    fast: "meta-llama/llama-3.3-70b-instruct:free",
+    strong: "meta-llama/llama-3.3-70b-instruct:free",
+    presets: ["meta-llama/llama-3.3-70b-instruct:free", "google/gemma-3-27b-it:free", "openai/gpt-4o-mini"],
+  },
+  groq: {
+    label: "Groq Free Tier",
+    fast: "openai/gpt-oss-20b",
+    strong: "openai/gpt-oss-120b",
+    presets: ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"],
+  },
+  gemini: {
+    label: "Google Gemini",
+    fast: "gemini-3.5-flash-lite",
+    strong: "gemini-3.8-flash",
+    presets: ["gemini-3.5-flash-lite", "gemini-3.8-flash"],
+  },
+};
+
+function isProviderConfigured(key, env = process.env) {
+  if (key === "ollama") return Boolean(env.OLLAMA_URL);
+  if (key === "openai") return Boolean(env.OPENAI_API_KEY);
+  if (key === "anthropic") return Boolean(env.ANTHROPIC_API_KEY);
+  if (key === "openrouter") return Boolean(env.OPENROUTER_API_KEY);
+  if (key === "groq") return Boolean(env.GROQ_API_KEY);
+  if (key === "gemini") return Boolean(env.GEMINI_API_KEY);
+  return false;
 }
 
-export async function callAiText(prompt, { env = process.env, fetchImpl = fetch, temperature = 0.35 } = {}) {
-  const providers = [];
+export function resolveProviderOrder(env = process.env, prefs = null) {
+  const valid = new Set(DEFAULT_PROVIDER_ORDER);
+  const raw = Array.isArray(prefs?.order) && prefs.order.length
+    ? prefs.order
+    : String(env.AI_PROVIDER_ORDER || "")
+        .split(",")
+        .map((x) => x.trim().toLowerCase())
+        .filter(Boolean);
+  const seen = new Set();
+  const ordered = [];
+  for (const item of raw) {
+    const k = String(item || "").trim().toLowerCase();
+    if (valid.has(k) && !seen.has(k)) { seen.add(k); ordered.push(k); }
+  }
+  for (const k of DEFAULT_PROVIDER_ORDER) {
+    if (!seen.has(k)) { seen.add(k); ordered.push(k); }
+  }
+  return ordered;
+}
 
-  if (env.OLLAMA_URL) {
-    const base = env.OLLAMA_URL.replace(/\/$/, "");
-    const model = env.OLLAMA_MODEL || "llama3.2";
-    providers.push({
-      id: `ollama:${model}`,
-      run: async () => {
+export function resolveModelForTask(providerKey, task = "coverLetter", env = process.env, prefs = null) {
+  const meta = PROVIDER_MODEL_CATALOG[providerKey];
+  if (!meta) return "";
+  const tier = (prefs?.taskTiers && ["fast", "strong"].includes(prefs.taskTiers[task]))
+    ? prefs.taskTiers[task]
+    : (DEFAULT_TASK_TIERS[task] || "fast");
+  const prefModel = String(prefs?.models?.[providerKey]?.[tier] || "").trim();
+  if (prefModel) return prefModel;
+  const upper = providerKey.toUpperCase();
+  const envTier = String(env[`${upper}_MODEL_${tier.toUpperCase()}`] || "").trim();
+  if (envTier) return envTier;
+  const envBase = String(env[`${upper}_MODEL`] || "").trim();
+  if (envBase) return envBase;
+  return meta[tier] || meta.fast;
+}
+
+export function listConfiguredAiProviders(env = process.env, prefs = loadAiPreferences(), task = "coverLetter") {
+  return resolveProviderOrder(env, prefs)
+    .filter((k) => isProviderConfigured(k, env))
+    .map((k) => `${k}:${resolveModelForTask(k, task, env, prefs)}`);
+}
+
+export async function callAiText(prompt, { task = "coverLetter", env = process.env, prefs = null, fetchImpl = fetch, temperature = 0.35 } = {}) {
+  const effectivePrefs = prefs || loadAiPreferences();
+  const order = resolveProviderOrder(env, effectivePrefs);
+  const attempts = [];
+
+  for (const key of order) {
+    if (!isProviderConfigured(key, env)) continue;
+    const model = resolveModelForTask(key, task, env, effectivePrefs);
+    const id = `${key}:${model}`;
+    try {
+      let text = "";
+      let status = 200;
+      if (key === "ollama") {
+        const base = env.OLLAMA_URL.replace(/\/$/, "");
         const r = await fetchImpl(`${base}/api/generate`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ model, prompt, stream: false }),
           signal: AbortSignal.timeout(25000),
         });
+        status = r.status;
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const d = await r.json();
-        return d?.response?.trim() || "";
-      },
-    });
-  }
-
-  if (env.OPENAI_API_KEY) {
-    const base = (env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
-    const model = env.OPENAI_MODEL || "gpt-4o-mini";
-    providers.push({
-      id: `openai:${model}`,
-      run: async () => {
-        const r = await fetchImpl(`${base}/chat/completions`, {
+        text = d?.response?.trim() || "";
+      } else if (key === "openai" || key === "openrouter" || key === "groq") {
+        const url = key === "openai"
+          ? `${(env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "")}/chat/completions`
+          : key === "openrouter"
+            ? "https://openrouter.ai/api/v1/chat/completions"
+            : "https://api.groq.com/openai/v1/chat/completions";
+        const apiKey = key === "openai" ? env.OPENAI_API_KEY : key === "openrouter" ? env.OPENROUTER_API_KEY : env.GROQ_API_KEY;
+        const r = await fetchImpl(url, {
           method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.OPENAI_API_KEY}` },
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
           body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], temperature }),
-          signal: AbortSignal.timeout(25000),
+          signal: AbortSignal.timeout(key === "groq" ? 20000 : 25000),
         });
+        status = r.status;
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const d = await r.json();
-        return d?.choices?.[0]?.message?.content?.trim() || "";
-      },
-    });
-  }
-
-  if (env.ANTHROPIC_API_KEY) {
-    const model = env.ANTHROPIC_MODEL || "claude-sonnet-4-20250514";
-    providers.push({
-      id: `anthropic:${model}`,
-      run: async () => {
+        text = d?.choices?.[0]?.message?.content?.trim() || "";
+      } else if (key === "anthropic") {
         const r = await fetchImpl("https://api.anthropic.com/v1/messages", {
           method: "POST",
           headers: {
@@ -167,54 +251,11 @@ export async function callAiText(prompt, { env = process.env, fetchImpl = fetch,
           body: JSON.stringify({ model, max_tokens: 1200, messages: [{ role: "user", content: prompt }] }),
           signal: AbortSignal.timeout(25000),
         });
+        status = r.status;
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const d = await r.json();
-        return (d?.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n").trim();
-      },
-    });
-  }
-
-  if (env.OPENROUTER_API_KEY) {
-    const model = env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free";
-    providers.push({
-      id: `openrouter:${model}`,
-      run: async () => {
-        const r = await fetchImpl("https://openrouter.ai/api/v1/chat/completions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.OPENROUTER_API_KEY}` },
-          body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], temperature }),
-          signal: AbortSignal.timeout(25000),
-        });
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        const d = await r.json();
-        return d?.choices?.[0]?.message?.content?.trim() || "";
-      },
-    });
-  }
-
-  if (env.GROQ_API_KEY) {
-    const model = env.GROQ_MODEL || "openai/gpt-oss-20b";
-    providers.push({
-      id: `groq:${model}`,
-      run: async () => {
-        const r = await fetchImpl("https://api.groq.com/openai/v1/chat/completions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.GROQ_API_KEY}` },
-          body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], temperature }),
-          signal: AbortSignal.timeout(20000),
-        });
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        const d = await r.json();
-        return d?.choices?.[0]?.message?.content?.trim() || "";
-      },
-    });
-  }
-
-  if (env.GEMINI_API_KEY) {
-    const model = env.GEMINI_MODEL || "gemini-3.8-flash";
-    providers.push({
-      id: `gemini:${model}`,
-      run: async () => {
+        text = (d?.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n").trim();
+      } else if (key === "gemini") {
         const r = await fetchImpl(
           `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
           {
@@ -224,19 +265,18 @@ export async function callAiText(prompt, { env = process.env, fetchImpl = fetch,
             signal: AbortSignal.timeout(20000),
           },
         );
+        status = r.status;
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const d = await r.json();
-        return d?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
-      },
-    });
-  }
-
-  // Fallback chain: gracefully skip any provider that times out, errors, or hits HTTP 429
-  for (const p of providers) {
-    try {
-      const text = await p.run();
-      if (text) return { text, provider: p.id };
-    } catch {
+        text = d?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+      }
+      if (text) {
+        attempts.push({ provider: id, status: "ok" });
+        return { text, provider: id, attempts };
+      }
+      attempts.push({ provider: id, status: `empty (${status})` });
+    } catch (err) {
+      attempts.push({ provider: id, status: String(err?.message || "error").slice(0, 40) });
       continue;
     }
   }
@@ -298,7 +338,7 @@ async function tryFreeAiDraft(job, profile, match) {
       matchedKeywords: match.matched,
     })}`,
   ].join("\n\n");
-  return callAiText(prompt);
+  return callAiText(prompt, { task: "coverLetter" });
 }
 
 export function buildFollowUpDraft(job = {}, profile = loadProfile()) {
@@ -422,7 +462,7 @@ export async function generateTailoredCvPdf(job = {}, profile = loadProfile(), {
       `Job excerpt: ${String(job.description || "").slice(0, 1400)}`,
       `Source profile: ${JSON.stringify({ summary: profile?.answers?.summary || "", experience: profile.experience || [], matchedKeywords: match.matched })}`,
     ].join("\n\n");
-    const aiRes = await callAiText(prompt);
+    const aiRes = await callAiText(prompt, { task: "cv" });
     if (aiRes) {
       const safe = sanitizeTailoredJson(extractJsonBlock(aiRes.text), profile);
       if (safe.summary || safe.experienceBullets) {
@@ -487,7 +527,7 @@ export async function generateInterviewPrep(job = {}, profile = loadProfile(), {
       `Job excerpt: ${String(job.description || "").slice(0, 1400)}`,
       `Profile: ${JSON.stringify({ summary: profile?.answers?.summary, achievement: profile?.answers?.recentProjectOrAchievement, stakeholder: profile?.answers?.stakeholderExample, motivation: profile?.answers?.motivation, matched: match.matched, missing: match.missing })}`,
     ].join("\n\n");
-    const aiRes = await callAiText(prompt);
+    const aiRes = await callAiText(prompt, { task: "prep" });
     const parsed = aiRes ? extractJsonBlock(aiRes.text) : null;
     if (parsed && Array.isArray(parsed.screeningAnswers) && Array.isArray(parsed.interviewPrep)) {
       return {

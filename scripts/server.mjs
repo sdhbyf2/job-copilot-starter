@@ -12,6 +12,8 @@ import {
   loadEnvLocal,
   loadProfile,
   saveProfile,
+  loadAiPreferences,
+  saveAiPreferences,
   loadTracker,
   saveTracker,
   loadSentLog,
@@ -21,7 +23,17 @@ import {
 import { syncEmailOutcomes } from "./gmail-sync.mjs";
 import { discoverJobs } from "./discover.mjs";
 import { autofillJobInBrowser } from "./playwright-apply.mjs";
-import { tailorForJob, buildFollowUpDraft, generateTailoredCvPdf, generateInterviewPrep, listConfiguredAiProviders } from "./tailor.mjs";
+import {
+  tailorForJob,
+  buildFollowUpDraft,
+  generateTailoredCvPdf,
+  generateInterviewPrep,
+  listConfiguredAiProviders,
+  resolveProviderOrder,
+  DEFAULT_PROVIDER_ORDER,
+  DEFAULT_TASK_TIERS,
+  PROVIDER_MODEL_CATALOG,
+} from "./tailor.mjs";
 import { sendEmailApplication } from "./email-apply.mjs";
 
 loadEnvLocal();
@@ -164,7 +176,7 @@ const IMAP_PRESETS = {
   icloud: { label:'iCloud Mail', host:'imap.mail.me.com', port:993, smtpHost:'smtp.mail.me.com', smtpPort:587, note:'Create an app-specific password at account.apple.com.' },
   fastmail: { label:'Fastmail', host:'imap.fastmail.com', port:993, smtpHost:'smtp.fastmail.com', smtpPort:465, note:'Create an App Password with IMAP/SMTP access in Fastmail Settings.' }
 };
-let state = { jobs: [], profile: {}, config: {}, tab: 'applied', statusFilter: '', q: '', sort: 'newest', qSearch: '', qPortal: '', imapPreset: 'gmail', editingProfile: false, expanded: {} };
+let state = { jobs: [], profile: {}, config: {}, tab: 'applied', statusFilter: '', q: '', sort: 'newest', qSearch: '', qPortal: '', imapPreset: 'gmail', editingProfile: false, editingAi: false, expanded: {} };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm = j => APPLIED.includes(j.status) ? j.status : (j.status === 'Applied' ? 'Awaiting Response' : j.status);
 const daysAgo = iso => { if (!iso) return 0; const ms = new Date(iso).getTime(); return isNaN(ms) ? 0 : Math.max(0, Math.floor((Date.now() - ms) / 86400000)); };
@@ -533,17 +545,65 @@ function renderSettings() {
     ['Email / IMAP Status', c.imapConfigured ? 'Configured (' + c.imapHost + ':' + c.imapPort + ')' : 'Not set — add credentials in .env.local'],
     ['SMTP Email Apply', c.smtpConfigured ? 'Configured (daily cap: ' + c.dailyLimit + ')' : 'Not set — add SMTP / App Password in .env.local'],
     ['Master CV File', c.cvFound ? 'Found in cv/ folder' : 'Missing — add your PDF in cv/ and set path in My Profile'],
-    ['Cover Letter Generator', c.aiProvider || 'local-deterministic ($0 offline)'],
+    ['Active AI Fallback Chain', c.aiProvider || 'local-deterministic ($0 offline)'],
     ['Server Binding', c.hostLabel || '127.0.0.1 (local only)'],
     ['Sync Lookback', c.syncSince || 'Rolling 90 days'],
   ];
+  const aiPrefs = c.aiPrefs || {};
+  const catalog = c.aiCatalog || {};
+  const order = aiPrefs.order || [];
+  const tiers = aiPrefs.taskTiers || { coverLetter: 'fast', cv: 'strong', prep: 'strong' };
+  const models = aiPrefs.models || {};
+  const aiSummaryHtml = '<div class="box" style="margin-bottom:14px">' +
+    '<div class="row-between" style="margin-bottom:8px;align-items:center">' +
+      '<div class="box-t" style="margin:0">AI Routing &amp; Per-Task Model Selection (Non-Secret)</div>' +
+      (state.editingAi
+        ? '<button class="btn" id="btn-ai-cancel-top">Cancel</button>'
+        : '<button class="btn primary" id="btn-ai-edit">Edit AI Routing</button>') +
+    '</div>' +
+    (!state.editingAi
+      ? '<div class="kv-grid" style="margin:0">' +
+          '<div class="kv full"><div class="kv-k">Fallback Order (on HTTP 429 / error / timeout)</div><div class="kv-v">' + esc(order.join(' → ') || 'default') + ' → local-deterministic</div></div>' +
+          '<div class="kv"><div class="kv-k">Cover Letter Tier</div><div class="kv-v">' + esc((tiers.coverLetter || 'fast').toUpperCase()) + '</div></div>' +
+          '<div class="kv"><div class="kv-k">Tailored PDF CV Tier</div><div class="kv-v">' + esc((tiers.cv || 'strong').toUpperCase()) + '</div></div>' +
+          '<div class="kv"><div class="kv-k">Prep &amp; Q&amp;A Tier</div><div class="kv-v">' + esc((tiers.prep || 'strong').toUpperCase()) + '</div></div>' +
+          '<div class="kv"><div class="kv-k">Configured Keys</div><div class="kv-v">' + esc((c.configuredAiCount || 0) + ' provider(s) active') + '</div></div>' +
+        '</div>'
+      : '<form id="ai-routing-form">' +
+          '<div class="field" style="margin-bottom:10px"><label>Provider Fallback Order (comma-separated: ollama, openai, anthropic, openrouter, groq, gemini)</label>' +
+            '<input id="ai-order-in" value="' + esc(order.join(', ')) + '"/></div>' +
+          '<div class="drawer-grid" style="margin-bottom:10px">' +
+            [['coverLetter','Cover Letter'],['cv','Tailored PDF CV'],['prep','Prep & Q&A']].map(([tk, lbl]) =>
+              '<div class="field"><label>' + lbl + ' Model Tier</label><select id="ai-tier-' + tk + '">' +
+                '<option value="fast"' + ((tiers[tk]||'fast')==='fast'?' selected':'') + '>Fast (low tokens / quota)</option>' +
+                '<option value="strong"' + ((tiers[tk]||'fast')==='strong'?' selected':'') + '>Strong (higher quality)</option>' +
+              '</select></div>'
+            ).join('') +
+          '</div>' +
+          '<div class="kv-grid" style="margin-bottom:10px">' +
+            Object.entries(catalog).map(([pk, info]) => {
+              const fm = (models[pk] && models[pk].fast) || '';
+              const sm = (models[pk] && models[pk].strong) || '';
+              const dl = 'dl-' + pk;
+              return '<div class="box"><div class="box-t">' + esc(info.label || pk) + '</div>' +
+                '<datalist id="' + dl + '">' + (info.presets || []).map(m => '<option value="' + esc(m) + '"></option>').join('') + '</datalist>' +
+                '<div class="form-grid">' +
+                  '<div class="field"><label>Fast model</label><input list="' + dl + '" data-ai-model="' + pk + ':fast" placeholder="' + esc(info.fast) + '" value="' + esc(fm) + '"/></div>' +
+                  '<div class="field"><label>Strong model</label><input list="' + dl + '" data-ai-model="' + pk + ':strong" placeholder="' + esc(info.strong) + '" value="' + esc(sm) + '"/></div>' +
+                '</div></div>';
+            }).join('') +
+          '</div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit" class="btn solid">Save AI Routing</button><button type="button" class="btn" id="btn-ai-cancel">Cancel</button></div>' +
+        '</form>') +
+  '</div>';
   el.innerHTML =
-    '<div class="row-between"><div><h2 class="title">Settings, Email Presets &amp; Save Bookmarklet</h2><p class="sub">Read-only status from <code>.env.local</code>. Raw passwords and API keys are never exposed in the browser.</p></div>' +
+    '<div class="row-between"><div><h2 class="title">Settings, AI Routing, Email Presets &amp; Bookmarklet</h2><p class="sub">Read-only secret status from <code>.env.local</code>. Raw passwords and API keys are never exposed in the browser.</p></div>' +
     '<button class="btn primary" id="btn-test-imap">Test IMAP Connection</button></div>' +
     '<div class="kv-grid">' + rows.map(([k, v]) =>
       '<div class="kv"><div class="kv-k">' + esc(k) + '</div><div class="kv-v" style="color:' + (/^Configured|^Found/.test(v) ? '#4ade80' : (/^Not set|^Missing/.test(v) ? 'var(--muted)' : 'var(--text)')) + '">' + esc(v) + '</div></div>'
     ).join('') + '</div>' +
     '<div id="imap-test-out" class="meta" style="margin-bottom:14px"></div>' +
+    aiSummaryHtml +
     '<div class="ins-grid">' +
       '<div class="box"><div class="box-t">Email Provider Presets (IMAP &amp; SMTP)</div>' +
         '<select id="imap-preset-sel" style="width:100%;margin-bottom:6px">' + Object.entries(IMAP_PRESETS).map(([k, p]) => '<option value="' + k + '"' + (k === state.imapPreset ? ' selected' : '') + '>' + esc(p.label) + '</option>').join('') + '</select>' +
@@ -568,6 +628,31 @@ function renderSettings() {
   el.querySelector('#imap-preset-sel').onchange = e => { state.imapPreset = e.target.value; renderSettings(); };
   el.querySelector('#btn-copy-snippet').onclick = e => { navigator.clipboard?.writeText(snippet); e.target.textContent = 'Copied!'; };
   el.querySelector('#bm-link').onclick = e => { e.preventDefault(); alert('Drag this button to your bookmarks bar instead of clicking it here.'); };
+  const editAiBtn = el.querySelector('#btn-ai-edit');
+  if (editAiBtn) editAiBtn.onclick = () => { state.editingAi = true; renderSettings(); };
+  const cancelTop = el.querySelector('#btn-ai-cancel-top');
+  if (cancelTop) cancelTop.onclick = () => { state.editingAi = false; renderSettings(); };
+  const cancelBtn = el.querySelector('#btn-ai-cancel');
+  if (cancelBtn) cancelBtn.onclick = () => { state.editingAi = false; renderSettings(); };
+  const aiForm = el.querySelector('#ai-routing-form');
+  if (aiForm) aiForm.onsubmit = async e => {
+    e.preventDefault();
+    const orderIn = el.querySelector('#ai-order-in').value.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+    const taskTiers = {
+      coverLetter: el.querySelector('#ai-tier-coverLetter').value,
+      cv: el.querySelector('#ai-tier-cv').value,
+      prep: el.querySelector('#ai-tier-prep').value,
+    };
+    const nextModels = {};
+    el.querySelectorAll('[data-ai-model]').forEach(inp => {
+      const [pk, tk] = inp.getAttribute('data-ai-model').split(':');
+      const v = inp.value.trim();
+      if (v) { nextModels[pk] = nextModels[pk] || {}; nextModels[pk][tk] = v; }
+    });
+    const r = await post('/api/ai-config', { order: orderIn, taskTiers, models: nextModels });
+    if (r.ok) { state.editingAi = false; load(); }
+    else alert(r.error || 'Could not save AI routing.');
+  };
 }
 function render() {
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
@@ -627,8 +712,9 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/api/data") {
     const p = loadProfile();
+    const aiPrefs = loadAiPreferences();
     const cvFound = Boolean(getMasterCvPath(p));
-    const configuredAi = listConfiguredAiProviders();
+    const configuredAi = listConfiguredAiProviders(process.env, aiPrefs, "coverLetter");
     const aiProvider = configuredAi.length
       ? `${configuredAi.join(" → ")} → local fallback`
       : "local-deterministic ($0 offline)";
@@ -646,9 +732,46 @@ const server = http.createServer(async (req, res) => {
         dailyLimit: Math.max(1, Number(process.env.AUTO_EMAIL_DAILY_LIMIT || 15)),
         hostLabel: HOST === "0.0.0.0" ? "0.0.0.0 (LAN mode)" : `${HOST} (local only)`,
         aiProvider,
+        configuredAiCount: configuredAi.length,
+        aiPrefs: {
+          order: resolveProviderOrder(process.env, aiPrefs),
+          taskTiers: { ...DEFAULT_TASK_TIERS, ...(aiPrefs.taskTiers || {}) },
+          models: aiPrefs.models || {},
+        },
+        aiCatalog: PROVIDER_MODEL_CATALOG,
         cvFound,
       },
     });
+  }
+  if (req.method === "POST" && url.pathname === "/api/ai-config") {
+    try {
+      const b = await readJson(req);
+      const validSet = new Set(DEFAULT_PROVIDER_ORDER);
+      const order = Array.isArray(b.order)
+        ? [...new Set(b.order.map((x) => String(x || "").trim().toLowerCase()).filter((x) => validSet.has(x)))]
+        : DEFAULT_PROVIDER_ORDER;
+      const taskTiers = {};
+      for (const tk of ["coverLetter", "cv", "prep"]) {
+        const v = String(b.taskTiers?.[tk] || DEFAULT_TASK_TIERS[tk]).toLowerCase();
+        taskTiers[tk] = v === "strong" ? "strong" : "fast";
+      }
+      const models = {};
+      if (b.models && typeof b.models === "object") {
+        for (const pk of DEFAULT_PROVIDER_ORDER) {
+          if (!b.models[pk] || typeof b.models[pk] !== "object") continue;
+          const entry = {};
+          for (const tk of ["fast", "strong"]) {
+            const mv = String(b.models[pk][tk] || "").trim().slice(0, 100);
+            if (mv && /^[a-zA-Z0-9._:/-]+$/.test(mv)) entry[tk] = mv;
+          }
+          if (Object.keys(entry).length) models[pk] = entry;
+        }
+      }
+      saveAiPreferences({ order, taskTiers, models });
+      return send(200, { ok: true });
+    } catch (err) {
+      return send(400, { ok: false, error: err?.message || "Invalid AI config" });
+    }
   }
   if (req.method === "POST" && url.pathname === "/api/test-imap") {
     try { return send(200, await syncEmailOutcomes({ dryRun: true })); }
