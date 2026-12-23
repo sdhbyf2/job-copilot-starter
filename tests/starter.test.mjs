@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { classifyEmailOutcome } from "../scripts/gmail-sync.mjs";
+import { classifyEmailOutcome, detectActionNeeded } from "../scripts/gmail-sync.mjs";
 import { buildMimeEmail } from "../scripts/email-apply.mjs";
 import { daysSince, pickAnswerForQuestion, buildCalendarEventsIcs, classifyHiringSource } from "../scripts/copilot-helpers.mjs";
 import { parseReedNextData, parseNhsJobsHtml, parseRssOrAtom, extractUkCity, isUkSearch } from "../scripts/discover.mjs";
@@ -638,4 +638,33 @@ test("classifyHiringSource distinguishes agencies from direct employers and adju
   const directDraft = buildDeterministicDraft(directJob, prof);
   assert.match(directDraft, /Hi Monzo Hiring Team,/);
   assert.match(directDraft, /Monzo/);
+});
+
+test("detectActionNeeded flags assessments, scheduling, and reply requests while ignoring boilerplate and rejections", () => {
+  const assess = detectActionNeeded(
+    "Next step with PE Insights",
+    "Thank you for completing FirstMind! Please complete your step 2 cognitive assessment by Friday.",
+    "talent@example.org",
+  );
+  assert.ok(assess);
+  assert.equal(assess.actionType, "assessment");
+  assert.match(assess.deadline, /Friday/i);
+
+  const sched = detectActionNeeded(
+    "Quick intro call",
+    "Great speaking — please share your availability or book a slot via https://calendly.com/demo/intro.",
+    "recruiter@example.org",
+  );
+  assert.equal(sched.actionType, "schedule");
+
+  const reply = detectActionNeeded(
+    "Quick question on your application",
+    "Before we can proceed, could you please confirm your right to work and notice period?",
+    "hiring@example.org",
+  );
+  assert.equal(reply.actionType, "reply");
+
+  assert.equal(detectActionNeeded("Thank you for applying", "No action required — we will be in touch if shortlisted.", "noreply@example.org"), null);
+  assert.equal(detectActionNeeded("Application update", "Unfortunately we won't be proceeding with your application.", "talent@example.org"), null);
+  assert.equal(detectActionNeeded("Your application was viewed", "Please view your update.", "jobs-noreply@linkedin.com"), null);
 });

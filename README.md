@@ -138,7 +138,7 @@ Open **http://127.0.0.1:4456** in your browser. Leave the terminal running while
 
 | Tab | What You Do There |
 | --- | --- |
-| **Applied Roles** | Click KPI cards or filter pills (`Follow-Up Due`, `Awaiting Response`, `Interview`, `Assessment`, `Offer`, `Interview Lost`, `Not Selected`, `Closed / On Hold`, `Email Bounced`), draft follow-ups (`7d`/`14d`), export **Calendar (`.ics`)** reminders (Google / Apple / Outlook), change any status inline, click **More ▾** to view email evidence & save reasons, click **Sync Gmail Outcomes**, or **Export CSV**. |
+| **Applied Roles** | Click KPI cards or filter pills (`Action Needed`, `Follow-Up Due`, `Awaiting Response`, `Interview`, `Assessment`, `Offer`, `Interview Lost`, `Not Selected`, `Closed / On Hold`, `Email Bounced`), clear assessments/replies with **Mark Action Done**, draft follow-ups (`7d`/`14d`), export/sync **Calendar**, view email evidence & save reasons, click **Sync Gmail Outcomes**, or **Export CSV**. |
 | **Ready Queue** | Click **Run Discovery** to pull matching roles across **Reed UK, NHS Jobs UK, Adzuna, Custom RSS, Remotive, Arbeitnow, Himalayas, and Greenhouse/Ashby/Lever**. Click **Cover Letter & Email** (draft, **Tailored PDF CV**, **Prep & Q&A**, direct SMTP apply), **Auto-Fill in Chrome** (Playwright), or **Mark Applied**. |
 | **Insights** | View response rates and interview conversion by job board/portal and top matched keywords (`Closed / On Hold` separated from personal rejections). |
 | **Add Job** | Manually add **any** job — white-collar, blue-collar, trades, warehouse, driving, retail, hospitality, or care — with optional **Contact Email** and **Job Description** for real keyword scoring, cover letters, and tailored PDF CVs. |
@@ -161,7 +161,7 @@ The first time you click **Auto-Fill in Chrome**, Playwright opens a dedicated l
 | --- | --- |
 | `npm start` | Start the local dashboard on `http://127.0.0.1:4456` |
 | `npm run doctor` | Read-only preflight check (profile, CV, `.env.local` booleans, AI deprecation warnings, storage — never prints secrets) |
-| `npm test` | Run the automated unit test suite (`18 / 18` checks) |
+| `npm test` | Run the automated unit test suite (`19 / 19` checks) |
 | `npm run discover` | Pull fresh local & remote jobs across Reed UK, NHS Jobs, Adzuna, RSS, Remotive, Arbeitnow, Himalayas & ATS boards |
 | `npm run tailor` | Test offline/AI match scoring & cover letter drafting from the CLI |
 | `npm run email-apply` | Send a direct SMTP application email with PDF CV attached |

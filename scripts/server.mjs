@@ -222,10 +222,12 @@ function renderApplied() {
   const applied = state.jobs.filter(j => APPLIED.includes(j.status) || j.status === 'Applied' || j.appliedAt);
   const cnt = Object.fromEntries(APPLIED.map(k => [k, 0]));
   let followUpCnt = 0;
-  applied.forEach(j => { const s = norm(j); cnt[s] = (cnt[s] || 0) + 1; if (isFollowUpDue(j)) followUpCnt += 1; });
+  let actionCnt = 0;
+  applied.forEach(j => { const s = norm(j); cnt[s] = (cnt[s] || 0) + 1; if (isFollowUpDue(j)) followUpCnt += 1; if (j.actionNeeded) actionCnt += 1; });
   const list = applied.filter(j => {
     const s = norm(j);
-    if (state.statusFilter === '__followup') { if (!isFollowUpDue(j)) return false; }
+    if (state.statusFilter === '__action') { if (!j.actionNeeded) return false; }
+    else if (state.statusFilter === '__followup') { if (!isFollowUpDue(j)) return false; }
     else if (state.statusFilter === '__closed') { if (!['Not Selected','Closed / On Hold','Email Bounced'].includes(s)) return false; }
     else if (state.statusFilter && s !== state.statusFilter) return false;
     if (state.q && ![j.company, j.title, j.location, j.portal, j.outcomeReason, s].join(' ').toLowerCase().includes(state.q.toLowerCase())) return false;
@@ -242,10 +244,13 @@ function renderApplied() {
     const followBadge = st === 'Awaiting Response' && age >= 14
       ? ' <span class="chip overdue">Follow-up ' + age + 'd</span>'
       : (st === 'Awaiting Response' && age >= 7 ? ' <span class="chip due">Follow-up ' + age + 'd</span>' : '');
+    const actionBadge = j.actionNeeded
+      ? ' <span class="chip overdue">Action: ' + esc(j.actionType || 'reply') + (j.actionDeadline ? (' · due ' + esc(j.actionDeadline)) : '') + '</span>'
+      : '';
     const main = '<tr class="ar-row">' +
       '<td class="lead" style="width:32%"><strong>' + esc(j.company) + '</strong><span class="sep">&middot;</span>' +
         (j.applyUrl ? '<a class="link" href="' + esc(j.applyUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(j.title) + ' &#8599;</a>' : esc(j.title)) +
-        '<div class="meta">' + esc(j.location || '-') + ' &middot; ' + esc(j.portal || 'Portal') + followBadge + '</div></td>' +
+        '<div class="meta">' + esc(j.location || '-') + ' &middot; ' + esc(j.portal || 'Portal') + followBadge + actionBadge + '</div></td>' +
       '<td data-label="Applied & Channel" style="width:20%"><strong>' + fmtDate(j.appliedAt || j.createdAt) + '</strong><div class="meta">' + esc(j.appliedVia || j.portal || 'Applied') + '</div></td>' +
       '<td data-label="Match" style="width:10%"><span class="badge">' + (j.matchScore || 80) + '%</span></td>' +
       '<td data-label="Status & Reason" style="width:24%"><select class="st-select" data-st="' + esc(j.id) + '">' +
@@ -254,13 +259,14 @@ function renderApplied() {
       '<td data-label="Actions" style="width:14%"><button class="btn" data-toggle="' + esc(j.id) + '">' + (exp ? 'Hide &#9652;' : 'More &#9662;') + '</button></td></tr>';
     if (!exp) return main;
     return main + '<tr class="drawer"><td colspan="5"><div class="drawer-grid">' +
-      '<div class="box"><div class="box-t">Email Evidence</div>' + esc(j.outcomeEmailSubject || 'No matched email yet.') + '<div class="meta">' + esc(j.outcomeEmailSnippet || '') + '</div></div>' +
+      '<div class="box"><div class="box-t">Email Evidence' + (j.actionNeeded ? ' &middot; Action Needed' : '') + '</div>' + esc(j.actionNeeded ? (j.actionSummary || j.outcomeEmailSubject || 'Action requested') : (j.outcomeEmailSubject || 'No matched email yet.')) + '<div class="meta">' + esc(j.outcomeEmailSnippet || '') + '</div></div>' +
       '<div class="box"><div class="box-t">Notes / Date &amp; Reason</div>' +
         '<input style="width:100%;margin-bottom:6px" id="rsn-' + esc(j.id) + '" value="' + esc(j.outcomeReason || '') + '" placeholder="e.g. Interview lost on technical round"/>' +
         '<label class="meta" style="display:block;margin:0 0 3px">Interview / Assessment Date &amp; Time (optional — synced to Calendar)</label>' +
         '<input style="width:100%" type="datetime-local" id="idt-' + esc(j.id) + '" value="' + esc(j.interviewAt ? String(j.interviewAt).slice(0, 16) : '') + '"/>' +
         '<button class="btn primary" style="margin-top:6px" data-savereason="' + esc(j.id) + '">Save Date &amp; Notes</button></div>' +
       '<div class="box"><div class="box-t">Actions</div><div style="display:flex;gap:6px;flex-wrap:wrap">' +
+        (j.actionNeeded ? '<button class="btn solid" data-actiondone="' + esc(j.id) + '">Mark Action Done</button>' : '') +
         (st === 'Awaiting Response' ? '<button class="btn primary" data-followup="' + esc(j.id) + '">Draft Follow-Up</button>' : '') +
         (j.tailoredPdfFile ? '<a class="btn" href="/api/cv/' + encodeURIComponent(j.tailoredPdfFile) + '" target="_blank" rel="noopener noreferrer">Tailored PDF &#8599;</a>' : '') +
         '<a class="btn" href="/api/calendar/' + encodeURIComponent(j.id) + '.ics">Add to Calendar (.ics)</a>' +
@@ -273,12 +279,12 @@ function renderApplied() {
     '<div class="row-between"><div><h2 class="title">Applied Roles &amp; Outcome Tracker</h2><p class="sub">All your applications in one responsive table. Works for any profession.</p></div>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="btn-sync">Sync Gmail Outcomes</button><button class="btn" id="btn-cal-sync">Sync Calendar</button><a class="btn" href="/api/calendar-all.ics">Calendar (.ics)</a><button class="btn" id="btn-csv">Export CSV</button></div></div>' +
     '<div class="kpis">' +
-      [['','Total Applied',applied.length],['Awaiting Response','Awaiting',cnt['Awaiting Response']],['__followup','Follow-Up Due (7d+)',followUpCnt],['Interview','Interview',cnt.Interview],['Assessment','Assessment',cnt.Assessment],['__closed','Rejected / Closed',cnt['Not Selected']+cnt['Closed / On Hold']+cnt['Email Bounced']]]
+      [['','Total Applied',applied.length],['__action','Action Needed',actionCnt],['Awaiting Response','Awaiting',cnt['Awaiting Response']],['__followup','Follow-Up (7d+)',followUpCnt],['Interview','Interview',cnt.Interview],['__closed','Rejected / Closed',cnt['Not Selected']+cnt['Closed / On Hold']+cnt['Email Bounced']]]
       .map(([k,l,v]) => '<button class="kpi' + (state.statusFilter===k?' active':'') + '" data-sf="' + esc(k) + '"><div class="kpi-l">' + esc(l) + '</div><div class="kpi-v">' + v + '</div></button>').join('') +
     '</div>' +
     '<div class="toolbar"><input class="search" id="ar-q" placeholder="Search company, role, reason..." value="' + esc(state.q) + '"/>' +
     '<select id="ar-sort"><option value="newest">Newest</option><option value="score">Highest Match</option><option value="company">Company A-Z</option></select></div>' +
-    '<div class="pills">' + ['','__followup'].concat(APPLIED).map(k => '<button class="pill' + (state.statusFilter===k?' active':'') + '" data-sf="' + esc(k) + '">' + (k==='__followup' ? ('Follow-Up Due (' + followUpCnt + ')') : (k||'All')) + '</button>').join('') + '</div>' +
+    '<div class="pills">' + ['','__action','__followup'].concat(APPLIED).map(k => '<button class="pill' + (state.statusFilter===k?' active':'') + '" data-sf="' + esc(k) + '">' + (k==='__action' ? ('Action Needed (' + actionCnt + ')') : (k==='__followup' ? ('Follow-Up Due (' + followUpCnt + ')') : (k||'All'))) + '</button>').join('') + '</div>' +
     '<div class="table-wrap"><table><thead><tr><th style="width:32%">Company &middot; Role</th><th style="width:20%">Applied &middot; Channel</th><th style="width:10%">Match</th><th style="width:24%">Status &middot; Reason</th><th style="width:14%">Actions</th></tr></thead><tbody>' +
     (rows || '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px">No applied roles yet. Add a role or run Discovery.</td></tr>') + '</tbody></table></div>';
   el.querySelector('#ar-sort').value = state.sort;
@@ -885,6 +891,7 @@ document.addEventListener('click', async e => {
   const sf = e.target.closest('[data-sf]'); if (sf) { state.statusFilter = sf.dataset.sf; renderApplied(); return; }
   const tg = e.target.closest('[data-toggle]'); if (tg) { state.expanded[tg.dataset.toggle] = !state.expanded[tg.dataset.toggle]; renderApplied(); return; }
   const sr = e.target.closest('[data-savereason]'); if (sr) { const id = sr.dataset.savereason; const v = document.getElementById('rsn-' + id).value; const idtEl = document.getElementById('idt-' + id); const idt = idtEl ? idtEl.value : undefined; await post('/api/status', { id, outcomeReason: v, interviewAt: idt || null }); load(); return; }
+  const ad = e.target.closest('[data-actiondone]'); if (ad) { await post('/api/status', { id: ad.dataset.actiondone, actionDone: true }); load(); return; }
   const bk = e.target.closest('[data-back]'); if (bk) { await post('/api/status', { id: bk.dataset.back, status: 'Ready to Apply' }); load(); return; }
   const dl = e.target.closest('[data-del]'); if (dl) { if (confirm('Remove this job from your local tracker?')) { await post('/api/delete', { id: dl.dataset.del }); load(); } return; }
   const mk = e.target.closest('[data-mark]'); if (mk) { await post('/api/status', { id: mk.dataset.mark, status: 'Awaiting Response' }); load(); return; }
@@ -1177,6 +1184,8 @@ const server = http.createServer(async (req, res) => {
         appliedAt,
         outcomeReason: b.outcomeReason !== undefined ? String(b.outcomeReason).trim() : j.outcomeReason,
         interviewAt: b.interviewAt !== undefined ? (b.interviewAt ? String(b.interviewAt).trim() : null) : j.interviewAt,
+        actionNeeded: b.actionDone ? false : j.actionNeeded,
+        actionDoneAt: b.actionDone ? new Date().toISOString() : j.actionDoneAt,
       };
     });
     saveTracker(jobs);

@@ -164,6 +164,7 @@ Open **Settings → Email Provider Presets (IMAP & SMTP)** to copy the exact hos
 - **iCloud Mail:** https://account.apple.com/ → Sign-In & Security → App-Specific Passwords (`imap.mail.me.com:993`, `smtp.mail.me.com:587`).
 - **Fastmail:** Settings → Privacy & Security → App Passwords (`imap.fastmail.com:993`, `smtp.fastmail.com:465`).
 - Click **Settings → Test IMAP Connection** to verify read-only before running a full sync.
+- **Auto-label LinkedIn out of Inbox & highlight pending actions:** Because `gmail-sync.mjs` scans `[Gmail]/All Mail`, you can safely keep LinkedIn noise out of your Inbox via a Gmail filter (`from:(@linkedin.com OR @e.linkedin.com)` → *Skip the Inbox* + *Apply label `LinkedIn`*), OR opt in via `.env.local` (`GMAIL_LABEL_LINKEDIN=true`, `GMAIL_LABEL_ACTION_NEEDED=true`). Both default to `false` so your inbox is never altered unexpectedly.
 
 ### C. Calendar Integration (Google Calendar, Apple Calendar & Outlook — Zero OAuth!)
 Local JobAgent generates standard **RFC 5545 `.ics` calendar files** with **no OAuth setup or API keys**:

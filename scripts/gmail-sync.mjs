@@ -291,6 +291,45 @@ function isStrongLinkedInTitleMatch(emailTitle = "", jobTitle = "") {
   return common.length / Math.min(eSet.size, jSet.size) >= 0.75 && common.length >= Math.min(2, eSet.size);
 }
 
+export function detectActionNeeded(subject = "", body = "", from = "") {
+  const subj = String(subject || "");
+  const txt = `${subj}\n${String(body || "")}`;
+  const fromLower = String(from || "").toLowerCase();
+  if (/no[-\s]?reply.*linkedin\.com/i.test(fromLower)) return null;
+  if (/\b(?:no\s+action\s+(?:is\s+)?(?:required|needed)|no\s+need\s+to\s+reply|please\s+do\s+not\s+reply\s+to\s+this|automated\s+confirmation)\b/i.test(txt)) return null;
+  if (/\b(?:unfortunately|regret\s+to\s+inform|not\s+selected|not\s+moving\s+forward|not\s+progressing|won't\s+be\s+proceeding|position\s+has\s+been\s+filled|on\s+hold|delivery\s+status\s+notification)\b/i.test(txt)) return null;
+
+  const pickLine = (re) => txt.split(/(?<=[.!?])\s+|\r?\n/).map((s) => s.replace(/\s+/g, " ").trim()).find((s) => re.test(s) && s.length > 8 && s.length < 240) || subj.slice(0, 140);
+  const deadlineMatch = txt.match(/\b(?:by|before|deadline(?:\s+is)?|complete\s+by|expires?\s+on|due\s+by)\s+([A-Z][a-z]{2,8}\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?|\d{1,2}\s+[A-Z][a-z]{2,8}(?:\s+\d{4})?|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|Friday|Monday|Tuesday|Wednesday|Thursday|Saturday|Sunday|tomorrow|end\s+of\s+week)\b/i);
+  const deadline = deadlineMatch ? deadlineMatch[1].trim() : "";
+
+  if (/\b(?:firstmind|hackerrank|codility|codesignal|testgorilla|pymetrics|shl|karat|take[-\s]?home|coding\s+challenge|cognitive\s+assessment|online\s+assessment|skills\s+assessment|complete\s+(?:your|the|this)\s+(?:assessment|test|challenge|questionnaire|task)|invited\s+to\s+(?:a|an|step\s*\d+)\s+(?:short\s+)?(?:cognitive\s+)?assessment)\b/i.test(txt)) {
+    return {
+      actionNeeded: true,
+      actionType: "assessment",
+      actionSummary: pickLine(/assessment|firstmind|hackerrank|codility|codesignal|testgorilla|pymetrics|shl|take[-\s]?home|challenge|test|questionnaire|task/i),
+      deadline,
+    };
+  }
+  if (/\b(?:calendly\.com|cal\.com|goodtime\.io|book\s+a\s+(?:slot|time|call)|schedule\s+(?:a|your|an)\s+(?:call|interview|chat|screen)|pick\s+a\s+time|share\s+your\s+availability|send\s+(?:us\s+)?your\s+availability|when\s+(?:are|would)\s+you\s+(?:be\s+)?(?:free|available)|select\s+a\s+time\s+slot)\b/i.test(txt)) {
+    return {
+      actionNeeded: true,
+      actionType: "schedule",
+      actionSummary: pickLine(/calendly|cal\.com|book\s+a|schedule|pick\s+a\s+time|availability|time\s+slot|free|available/i),
+      deadline,
+    };
+  }
+  if (/\b(?:please\s+(?:reply|respond|confirm|let\s+us\s+know|send\s+(?:over|us)|complete|provide|share)|could\s+you\s+(?:please\s+)?(?:confirm|share|send|reply|let\s+us\s+know|answer)|can\s+you\s+confirm|awaiting\s+your\s+(?:reply|response)|answer\s+a\s+few\s+questions|confirm\s+your\s+(?:right\s+to\s+work|salary|notice\s+period|interest|availability)|before\s+we\s+can\s+(?:proceed|progress|submit))\b/i.test(txt)) {
+    return {
+      actionNeeded: true,
+      actionType: "reply",
+      actionSummary: pickLine(/please\s+(?:reply|respond|confirm|let\s+us\s+know|send|complete|provide|share)|could\s+you|can\s+you\s+confirm|awaiting\s+your|answer\s+a\s+few|before\s+we\s+can/i),
+      deadline,
+    };
+  }
+  return null;
+}
+
 export function classifyEmailOutcome(subject = "", body = "", from = "", rawPayload = "") {
   const text = `${subject}\n${body}`;
   const subj = String(subject || "");
@@ -470,6 +509,7 @@ export async function syncEmailOutcomes({ dryRun = false, sinceDate } = {}) {
     const RANK = { Confirmation: 1, "Awaiting Response": 1, Assessment: 3, Interview: 4, "Closed / On Hold": 5, "Not Selected": 5, Bounce: 5, "Interview Lost": 6, Offer: 7 };
     const bestByJobId = new Map();
     const msgs = candidates.map((h) => ({
+      uid: h.uid,
       from: h.from || "",
       subject: h.subject || "",
       dateIso: (() => { const d = new Date(h.date || ""); return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString(); })(),
@@ -477,15 +517,60 @@ export async function syncEmailOutcomes({ dryRun = false, sinceDate } = {}) {
       raw: rawMap.get(h.uid) || "",
     })).sort((a, b) => new Date(a.dateIso) - new Date(b.dateIso));
 
+    const labelLinkedIn = String(process.env.GMAIL_LABEL_LINKEDIN || "").toLowerCase() === "true";
+    const labelAction = String(process.env.GMAIL_LABEL_ACTION_NEEDED || "").toLowerCase() === "true";
+    const linkedInUids = [];
+    const actionUids = [];
+    const actionByJobId = new Map();
+    const pendingActions = [];
+
     for (const msg of msgs) {
+      if (labelLinkedIn && /@(?:[a-z0-9.-]*\.)?linkedin\.com\b/i.test(msg.from)) {
+        linkedInUids.push(msg.uid);
+      }
+      const action = detectActionNeeded(msg.subject, msg.body, msg.from);
+      if (action && labelAction) actionUids.push(msg.uid);
+
       const cls = classifyEmailOutcome(msg.subject, msg.body, msg.from, msg.raw);
-      if (cls.kind === "ignore") continue;
-      const match = matchEmailToJobs(msg, jobs, sentByJobId, cls.kind === "Bounce");
-      if (!match) continue;
+      const match = cls.kind !== "ignore" || action ? matchEmailToJobs(msg, jobs, sentByJobId, cls.kind === "Bounce") : null;
+      if (action) {
+        if (match) actionByJobId.set(match.job.id, { ...action, subject: msg.subject, from: msg.from, dateIso: msg.dateIso });
+        pendingActions.push({
+          company: match ? match.job.company : msg.from.slice(0, 60),
+          title: match ? match.job.title : "",
+          type: action.actionType,
+          summary: action.actionSummary,
+          deadline: action.deadline,
+          subject: msg.subject,
+          dateIso: msg.dateIso,
+        });
+      }
+      if (cls.kind === "ignore" || !match) continue;
       const finalKind = cls.kind === "Bounce" ? "Email Bounced" : cls.kind;
       const prev = bestByJobId.get(match.job.id);
       if (!prev || (RANK[finalKind] || 0) > (RANK[prev.kind] || 0) || ((RANK[finalKind] || 0) === (RANK[prev.kind] || 0) && new Date(msg.dateIso) >= new Date(prev.dateIso))) {
         bestByJobId.set(match.job.id, { kind: finalKind, reason: cls.reason, from: msg.from, subject: msg.subject, dateIso: msg.dateIso, snippet: msg.body.slice(0, 280) });
+      }
+    }
+
+    const labeled = { linkedin: 0, actionNeeded: 0 };
+    if (!dryRun && host.includes("gmail")) {
+      if (labelLinkedIn && linkedInUids.length) {
+        await client.cmd('CREATE "LinkedIn"').catch(() => {});
+        for (let i = 0; i < linkedInUids.length; i += 25) {
+          const b = linkedInUids.slice(i, i + 25).join(",");
+          await client.cmd(`UID STORE ${b} +X-GM-LABELS ("LinkedIn")`).catch(() => {});
+          await client.cmd(`UID STORE ${b} -X-GM-LABELS (\\Inbox)`).catch(() => {});
+        }
+        labeled.linkedin = linkedInUids.length;
+      }
+      if (labelAction && actionUids.length) {
+        await client.cmd('CREATE "Job Action Needed"').catch(() => {});
+        for (let i = 0; i < actionUids.length; i += 25) {
+          const b = actionUids.slice(i, i + 25).join(",");
+          await client.cmd(`UID STORE ${b} +X-GM-LABELS ("Job Action Needed")`).catch(() => {});
+        }
+        labeled.actionNeeded = actionUids.length;
       }
     }
 
@@ -518,10 +603,33 @@ export async function syncEmailOutcomes({ dryRun = false, sinceDate } = {}) {
         if (ev) { j.outcomeReason = ev.reason; j.outcomeEmailFrom = ev.from; j.outcomeEmailSubject = ev.subject; j.outcomeEmailDate = ev.dateIso; }
         else if (!j.outcomeReason) j.outcomeReason = "No email update yet — awaiting response";
       }
+      const act = actionByJobId.get(j.id);
+      if (act && !["Not Selected", "Closed / On Hold", "Interview Lost", "Email Bounced"].includes(j.status)) {
+        if (!j.actionDoneAt || new Date(act.dateIso) > new Date(j.actionDoneAt)) {
+          j.actionNeeded = true;
+          j.actionType = act.actionType;
+          j.actionSummary = act.actionSummary;
+          j.actionDeadline = act.deadline || "";
+          j.actionEmailSubject = act.subject;
+          j.actionEmailDate = act.dateIso;
+        }
+      } else if (["Not Selected", "Closed / On Hold", "Interview Lost", "Email Bounced"].includes(j.status)) {
+        j.actionNeeded = false;
+      }
       summaryCounts[j.status] = (summaryCounts[j.status] || 0) + 1;
     }
 
-    const report = { ok: true, syncedAt: new Date().toISOString(), sinceDate: effectiveSince, totalScanned: allUids.length, uniqueJobsMatched: bestByJobId.size, summaryCounts };
+    const report = {
+      ok: true,
+      syncedAt: new Date().toISOString(),
+      sinceDate: effectiveSince,
+      totalScanned: allUids.length,
+      uniqueJobsMatched: bestByJobId.size,
+      actionNeededCount: pendingActions.length,
+      pendingActions: pendingActions.slice(-25).reverse(),
+      labeled,
+      summaryCounts,
+    };
     if (!dryRun) saveTracker(jobs);
     fs.writeFileSync(OUTCOME_REPORT_FILE, JSON.stringify(report, null, 2), "utf8");
     return report;
