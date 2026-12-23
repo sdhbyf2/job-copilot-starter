@@ -30,15 +30,22 @@ import {
   generateInterviewPrep,
   listConfiguredAiProviders,
   resolveProviderOrder,
+  fetchAvailableModels,
+  testAiRouting,
+  clearAiCooldowns,
+  getConfiguredModelWarnings,
   DEFAULT_PROVIDER_ORDER,
   DEFAULT_TASK_TIERS,
   PROVIDER_MODEL_CATALOG,
+  DEPRECATED_MODELS,
+  CATALOG_VERIFIED_DATE,
 } from "./tailor.mjs";
 import { sendEmailApplication } from "./email-apply.mjs";
 
 loadEnvLocal();
 const HOST = process.env.HOST || "127.0.0.1";
 const PORT = Number(process.env.JOB_COPILOT_PORT || 4456);
+let liveModelsCache = null;
 
 function renderAppHtml() {
   return `<!doctype html>
@@ -402,6 +409,13 @@ function renderProfile() {
     load();
   };
 }
+function formatAttemptsHtml(attempts) {
+  const skipped = (attempts || []).filter(a => a && a.status && a.status !== 'ok');
+  if (!skipped.length) return '';
+  return '<div style="margin-top:6px;padding:7px 10px;border:1px solid rgba(245,158,11,.45);background:rgba(245,158,11,.08);border-radius:8px;font-size:11.5px;color:#fbbf24">' +
+    '<strong>Provider failover:</strong> ' + skipped.map(a => esc(a.provider + ' → ' + a.status)).join(' · ') +
+  '</div>';
+}
 function closeModal() { document.getElementById('modal-bg').classList.remove('open'); }
 function openTailorModal(job, draft, isFollowUp = false) {
   const bg = document.getElementById('modal-bg');
@@ -413,6 +427,7 @@ function openTailorModal(job, draft, isFollowUp = false) {
     '<div class="row-between"><div><h2 class="title" style="margin:0">' + esc(job.company) + ' &middot; ' + esc(job.title) + '</h2>' +
     '<p class="sub" style="margin:2px 0 0">' + (isFollowUp ? 'Follow-up email draft' : ('Match score: <strong>' + esc(draft.score) + '%</strong> &middot; Generator: <code>' + esc(draft.provider) + '</code>')) + '</p></div>' +
     '<button class="btn" id="m-close">Close</button></div>' +
+    (isFollowUp ? '' : formatAttemptsHtml(draft.aiAttempts)) +
     (isFollowUp ? '' : '<div style="margin-bottom:10px">' + (matched || '<span class="meta">Add keywords in My Profile to improve match scoring.</span>') + missing + '</div>') +
     '<div class="field"><label>' + (isFollowUp ? 'Follow-Up Email Draft' : 'Cover Letter / Email Draft (edit before sending)') + '</label><textarea id="m-body" rows="10">' + esc(draft.coverLetter || '') + '</textarea></div>' +
     '<div class="form-grid" style="margin-top:10px">' +
@@ -443,7 +458,7 @@ function openTailorModal(job, draft, isFollowUp = false) {
       if (!r.ok) { box.innerHTML = '<div class="meta">' + esc(r.error || 'Could not generate prep.') + '</div>'; return; }
       const qa = (r.screeningAnswers || []).map(x => '<div style="margin-bottom:8px"><strong>' + esc(x.question) + '</strong><div class="meta" style="margin-top:2px;color:#d7e2dc">' + esc(x.answer) + '</div></div>').join('');
       const tips = (r.interviewPrep || []).map(t => '<li>' + esc(t) + '</li>').join('');
-      box.innerHTML = '<div class="box"><div class="box-t">Screening Q&amp;A &amp; Interview Prep (' + esc(r.provider) + ')</div>' + qa + (tips ? '<ul style="margin:6px 0 0 18px;padding:0;font-size:12px">' + tips + '</ul>' : '') + '</div>';
+      box.innerHTML = '<div class="box"><div class="box-t">Screening Q&amp;A &amp; Interview Prep (' + esc(r.provider) + ')</div>' + formatAttemptsHtml(r.aiAttempts) + qa + (tips ? '<ul style="margin:6px 0 0 18px;padding:0;font-size:12px">' + tips + '</ul>' : '') + '</div>';
     };
   }
   const pdfBtn = card.querySelector('#m-pdf');
@@ -458,7 +473,7 @@ function openTailorModal(job, draft, isFollowUp = false) {
       if (r.ok) {
         job.tailoredPdfFile = r.fileName;
         const extra = r.provider ? (' (' + esc(r.provider) + (r.rejectedHallucinations ? ', blocked ' + r.rejectedHallucinations + ' unverified metric' : '') + ')') : '';
-        st.innerHTML = 'Saved tailored PDF: <a class="link" href="/api/cv/' + encodeURIComponent(r.fileName) + '" target="_blank" rel="noopener noreferrer">' + esc(r.fileName) + ' &#8599;</a>' + extra;
+        st.innerHTML = 'Saved tailored PDF: <a class="link" href="/api/cv/' + encodeURIComponent(r.fileName) + '" target="_blank" rel="noopener noreferrer">' + esc(r.fileName) + ' &#8599;</a>' + extra + formatAttemptsHtml(r.aiAttempts);
         load();
       } else {
         st.textContent = r.error || 'Could not generate PDF.';
@@ -551,19 +566,49 @@ function renderSettings() {
   ];
   const aiPrefs = c.aiPrefs || {};
   const catalog = c.aiCatalog || {};
+  const depMap = c.aiDeprecatedModels || {};
+  const liveModels = c.aiLiveModels || null;
+  const aiWarnings = c.aiWarnings || [];
   const order = aiPrefs.order || [];
   const tiers = aiPrefs.taskTiers || { coverLetter: 'fast', cv: 'strong', prep: 'strong' };
   const models = aiPrefs.models || {};
+  const warningsHtml = aiWarnings.length
+    ? '<div id="ai-warnings-box" style="margin-bottom:10px;padding:10px 12px;border:1px solid rgba(245,158,11,.5);background:rgba(245,158,11,.08);border-radius:8px;font-size:12px">' +
+        '<div style="font-weight:700;color:#fbbf24;margin-bottom:6px">Model Deprecation / Availability Warning (' + aiWarnings.length + ')</div>' +
+        aiWarnings.map((w, idx) =>
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:4px">' +
+            '<span><strong>' + esc(w.provider + ':' + w.model) + '</strong> (' + esc(w.tier) + ') — ' + esc(w.reason) + '</span>' +
+            (w.replacement ? '<button type="button" class="btn" data-ai-swap="' + idx + '" style="padding:3px 9px;font-size:11px;border-color:rgba(245,158,11,.6);color:#fbbf24">Use ' + esc(w.replacement) + '</button>' : '') +
+          '</div>'
+        ).join('') +
+      '</div>'
+    : '';
+  const mergedPresets = (pk, info) => {
+    const live = liveModels && liveModels.providers && liveModels.providers[pk] && liveModels.providers[pk].ok ? liveModels.providers[pk].models : [];
+    const seen = new Set();
+    const out = [];
+    for (const m of [...(info.presets || []), ...live]) {
+      if (m && !seen.has(m)) { seen.add(m); out.push(m); }
+    }
+    return { list: out, liveCount: live.length, liveErr: liveModels && liveModels.providers && liveModels.providers[pk] && !liveModels.providers[pk].ok ? liveModels.providers[pk].error : '' };
+  };
   const aiSummaryHtml = '<div class="box" style="margin-bottom:14px">' +
-    '<div class="row-between" style="margin-bottom:8px;align-items:center">' +
-      '<div class="box-t" style="margin:0">AI Routing &amp; Per-Task Model Selection (Non-Secret)</div>' +
-      (state.editingAi
-        ? '<button class="btn" id="btn-ai-cancel-top">Cancel</button>'
-        : '<button class="btn primary" id="btn-ai-edit">Edit AI Routing</button>') +
+    '<div class="row-between" style="margin-bottom:8px;align-items:center;gap:8px">' +
+      '<div><div class="box-t" style="margin:0">AI Routing &amp; Per-Task Model Selection (Non-Secret)</div>' +
+      '<div class="meta" style="margin-top:2px">Defaults verified: ' + esc(c.aiCatalogVerified || '2026-12-23') + (liveModels && liveModels.fetchedAt ? (' · Live models fetched ' + esc(new Date(liveModels.fetchedAt).toLocaleTimeString())) : '') + '</div></div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+        '<button class="btn" id="btn-ai-refresh">Refresh Models</button>' +
+        '<button class="btn" id="btn-ai-test">Test AI Routing</button>' +
+        (state.editingAi
+          ? '<button class="btn" id="btn-ai-cancel-top">Cancel</button>'
+          : '<button class="btn primary" id="btn-ai-edit">Edit AI Routing</button>') +
+      '</div>' +
     '</div>' +
+    warningsHtml +
+    '<div id="ai-test-out" class="meta" style="margin-bottom:8px"></div>' +
     (!state.editingAi
       ? '<div class="kv-grid" style="margin:0">' +
-          '<div class="kv full"><div class="kv-k">Fallback Order (on HTTP 429 / error / timeout)</div><div class="kv-v">' + esc(order.join(' → ') || 'default') + ' → local-deterministic</div></div>' +
+          '<div class="kv full"><div class="kv-k">Fallback Order (on HTTP 429 / 404 / error / timeout)</div><div class="kv-v">' + esc(order.join(' → ') || 'default') + ' → local-deterministic</div></div>' +
           '<div class="kv"><div class="kv-k">Cover Letter Tier</div><div class="kv-v">' + esc((tiers.coverLetter || 'fast').toUpperCase()) + '</div></div>' +
           '<div class="kv"><div class="kv-k">Tailored PDF CV Tier</div><div class="kv-v">' + esc((tiers.cv || 'strong').toUpperCase()) + '</div></div>' +
           '<div class="kv"><div class="kv-k">Prep &amp; Q&amp;A Tier</div><div class="kv-v">' + esc((tiers.prep || 'strong').toUpperCase()) + '</div></div>' +
@@ -585,12 +630,15 @@ function renderSettings() {
               const fm = (models[pk] && models[pk].fast) || '';
               const sm = (models[pk] && models[pk].strong) || '';
               const dl = 'dl-' + pk;
-              return '<div class="box"><div class="box-t">' + esc(info.label || pk) + '</div>' +
-                '<datalist id="' + dl + '">' + (info.presets || []).map(m => '<option value="' + esc(m) + '"></option>').join('') + '</datalist>' +
+              const mp = mergedPresets(pk, info);
+              const badge = mp.liveCount ? (' <span class="chip ok" style="font-size:10px;margin-left:4px">' + mp.liveCount + ' live</span>') : (mp.liveErr ? (' <span class="chip miss" style="font-size:10px;margin-left:4px" title="' + esc(mp.liveErr) + '">offline/err</span>') : '');
+              return '<div class="box"><div class="box-t" style="display:flex;align-items:center;justify-content:space-between"><span>' + esc(info.label || pk) + '</span><span data-ai-live-badge="' + pk + '">' + badge + '</span></div>' +
+                '<datalist id="' + dl + '">' + mp.list.map(m => '<option value="' + esc(m) + '"></option>').join('') + '</datalist>' +
                 '<div class="form-grid">' +
                   '<div class="field"><label>Fast model</label><input list="' + dl + '" data-ai-model="' + pk + ':fast" placeholder="' + esc(info.fast) + '" value="' + esc(fm) + '"/></div>' +
                   '<div class="field"><label>Strong model</label><input list="' + dl + '" data-ai-model="' + pk + ':strong" placeholder="' + esc(info.strong) + '" value="' + esc(sm) + '"/></div>' +
-                '</div></div>';
+                '</div>' +
+                '<div class="meta" data-ai-warn="' + pk + '" style="color:#fbbf24;margin-top:4px"></div></div>';
             }).join('') +
           '</div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit" class="btn solid">Save AI Routing</button><button type="button" class="btn" id="btn-ai-cancel">Cancel</button></div>' +
@@ -628,12 +676,102 @@ function renderSettings() {
   el.querySelector('#imap-preset-sel').onchange = e => { state.imapPreset = e.target.value; renderSettings(); };
   el.querySelector('#btn-copy-snippet').onclick = e => { navigator.clipboard?.writeText(snippet); e.target.textContent = 'Copied!'; };
   el.querySelector('#bm-link').onclick = e => { e.preventDefault(); alert('Drag this button to your bookmarks bar instead of clicking it here.'); };
+  const applyLiveDatalists = (payload) => {
+    if (!payload || !payload.providers) return;
+    state.config.aiLiveModels = payload;
+    Object.entries(payload.providers).forEach(([pk, info]) => {
+      const dl = el.querySelector('#dl-' + pk);
+      const badgeEl = el.querySelector('[data-ai-live-badge="' + pk + '"]');
+      if (badgeEl) {
+        badgeEl.innerHTML = info.ok
+          ? '<span class="chip ok" style="font-size:10px;margin-left:4px">' + info.count + ' live</span>'
+          : '<span class="chip miss" style="font-size:10px;margin-left:4px" title="' + esc(info.error || 'Error') + '">err</span>';
+      }
+      if (dl && info.ok && Array.isArray(info.models)) {
+        const base = (catalog[pk] && catalog[pk].presets) || [];
+        const seen = new Set();
+        const merged = [];
+        for (const m of [...base, ...info.models]) { if (m && !seen.has(m)) { seen.add(m); merged.push(m); } }
+        dl.innerHTML = merged.map(m => '<option value="' + esc(m) + '"></option>').join('');
+      }
+    });
+  };
+  const checkInlineWarns = () => {
+    el.querySelectorAll('[data-ai-warn]').forEach(box => {
+      const pk = box.getAttribute('data-ai-warn');
+      const liveEntry = state.config.aiLiveModels && state.config.aiLiveModels.providers && state.config.aiLiveModels.providers[pk];
+      const msgs = [];
+      ['fast','strong'].forEach(tk => {
+        const inp = el.querySelector('[data-ai-model="' + pk + ':' + tk + '"]');
+        if (!inp) return;
+        const val = (inp.value.trim() || (catalog[pk] && catalog[pk][tk]) || '');
+        if (depMap[val]) msgs.push(tk + ': ' + val + ' — ' + depMap[val].reason + ' Use ' + depMap[val].replacement);
+        else if (liveEntry && liveEntry.ok && liveEntry.models && liveEntry.models.length && !liveEntry.models.includes(val)) msgs.push(tk + ': ' + val + ' not found in live /models list');
+      });
+      box.textContent = msgs.join(' | ');
+    });
+  };
+  el.querySelectorAll('[data-ai-swap]').forEach(btn => {
+    btn.onclick = async () => {
+      const w = aiWarnings[Number(btn.getAttribute('data-ai-swap'))];
+      if (!w || !w.replacement) return;
+      const nextModels = JSON.parse(JSON.stringify(models || {}));
+      nextModels[w.provider] = nextModels[w.provider] || {};
+      nextModels[w.provider][w.tier] = w.replacement;
+      btn.disabled = true;
+      btn.textContent = 'Updating...';
+      const r = await post('/api/ai-config', { order, taskTiers: tiers, models: nextModels });
+      if (r.ok) load();
+      else alert(r.error || 'Could not update model.');
+    };
+  });
+  const refreshBtn = el.querySelector('#btn-ai-refresh');
+  if (refreshBtn) refreshBtn.onclick = async () => {
+    const out = el.querySelector('#ai-test-out');
+    refreshBtn.disabled = true;
+    refreshBtn.textContent = 'Loading...';
+    const r = await post('/api/ai-models', {});
+    refreshBtn.disabled = false;
+    refreshBtn.textContent = 'Refresh Models';
+    if (!r.ok) { out.style.color = '#f87171'; out.textContent = r.error || 'Could not fetch live models.'; return; }
+    const entries = Object.entries(r.providers || {});
+    if (!entries.length) { out.style.color = 'var(--muted)'; out.textContent = 'No AI provider keys configured in .env.local yet.'; return; }
+    out.style.color = '#4ade80';
+    out.textContent = 'Models fetched: ' + entries.map(([pk, info]) => pk + (info.ok ? (' (' + info.count + ' live)') : (' (error: ' + info.error + ')'))).join(' · ');
+    if (state.editingAi) { applyLiveDatalists(r); checkInlineWarns(); }
+    else load();
+  };
+  const testAiBtn = el.querySelector('#btn-ai-test');
+  if (testAiBtn) testAiBtn.onclick = async () => {
+    const out = el.querySelector('#ai-test-out');
+    testAiBtn.disabled = true;
+    testAiBtn.textContent = 'Testing...';
+    const r = await post('/api/test-ai', {});
+    testAiBtn.disabled = false;
+    testAiBtn.textContent = 'Test AI Routing';
+    if (!r.ok) { out.style.color = '#f87171'; out.textContent = r.error || 'Test failed.'; return; }
+    if (!r.results || !r.results.length) { out.style.color = 'var(--muted)'; out.textContent = 'No AI providers configured — running in $0 offline mode.'; return; }
+    out.style.color = 'var(--text)';
+    out.innerHTML = r.results.map(x => {
+      const col = x.ok ? (x.warning ? '#fbbf24' : '#4ade80') : '#f87171';
+      return '<div style="color:' + col + ';margin-top:2px">' + esc((x.ok ? 'OK' : 'FAIL') + ' · ' + x.provider + ':' + x.model + ' (' + x.latencyMs + 'ms) — ' + x.status + (x.warning ? (' ⚠ ' + x.warning) : '')) + '</div>';
+    }).join('');
+  };
   const editAiBtn = el.querySelector('#btn-ai-edit');
-  if (editAiBtn) editAiBtn.onclick = () => { state.editingAi = true; renderSettings(); };
+  if (editAiBtn) editAiBtn.onclick = async () => {
+    state.editingAi = true;
+    renderSettings();
+    if ((c.configuredAiCount || 0) > 0 && !c.aiLiveModels) {
+      const r = await post('/api/ai-models', {});
+      if (r.ok && state.editingAi) { applyLiveDatalists(r); checkInlineWarns(); }
+    }
+  };
   const cancelTop = el.querySelector('#btn-ai-cancel-top');
   if (cancelTop) cancelTop.onclick = () => { state.editingAi = false; renderSettings(); };
   const cancelBtn = el.querySelector('#btn-ai-cancel');
   if (cancelBtn) cancelBtn.onclick = () => { state.editingAi = false; renderSettings(); };
+  el.querySelectorAll('[data-ai-model]').forEach(inp => { inp.oninput = checkInlineWarns; });
+  if (state.editingAi) checkInlineWarns();
   const aiForm = el.querySelector('#ai-routing-form');
   if (aiForm) aiForm.onsubmit = async e => {
     e.preventDefault();
@@ -739,9 +877,29 @@ const server = http.createServer(async (req, res) => {
           models: aiPrefs.models || {},
         },
         aiCatalog: PROVIDER_MODEL_CATALOG,
+        aiDeprecatedModels: DEPRECATED_MODELS,
+        aiCatalogVerified: CATALOG_VERIFIED_DATE,
+        aiLiveModels: liveModelsCache,
+        aiWarnings: getConfiguredModelWarnings(process.env, aiPrefs, liveModelsCache),
         cvFound,
       },
     });
+  }
+  if (req.method === "POST" && url.pathname === "/api/ai-models") {
+    try {
+      const resModels = await fetchAvailableModels(process.env);
+      liveModelsCache = resModels;
+      return send(200, resModels);
+    } catch (err) {
+      return send(500, { ok: false, error: err?.message || "Could not fetch models" });
+    }
+  }
+  if (req.method === "POST" && url.pathname === "/api/test-ai") {
+    try {
+      return send(200, await testAiRouting(process.env, loadAiPreferences(), { liveModels: liveModelsCache }));
+    } catch (err) {
+      return send(500, { ok: false, error: err?.message || "AI routing test failed" });
+    }
   }
   if (req.method === "POST" && url.pathname === "/api/ai-config") {
     try {
@@ -768,6 +926,7 @@ const server = http.createServer(async (req, res) => {
         }
       }
       saveAiPreferences({ order, taskTiers, models });
+      clearAiCooldowns();
       return send(200, { ok: true });
     } catch (err) {
       return send(400, { ok: false, error: err?.message || "Invalid AI config" });
@@ -817,7 +976,7 @@ const server = http.createServer(async (req, res) => {
       job.matchedKeywords = resPdf.match.matched;
       job.missingKeywords = resPdf.match.missing;
       saveTracker(jobs);
-      return send(200, { ok: true, fileName: resPdf.fileName, match: resPdf.match, provider: resPdf.provider, rejectedHallucinations: resPdf.rejectedHallucinations });
+      return send(200, { ok: true, fileName: resPdf.fileName, match: resPdf.match, provider: resPdf.provider, aiAttempts: resPdf.aiAttempts, rejectedHallucinations: resPdf.rejectedHallucinations });
     } catch (err) {
       return send(500, { ok: false, error: err?.message || "PDF generation failed" });
     }

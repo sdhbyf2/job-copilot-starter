@@ -20,6 +20,11 @@ import {
   resolveProviderOrder,
   resolveModelForTask,
   callAiText,
+  clearAiCooldowns,
+  getModelDeprecationInfo,
+  getConfiguredModelWarnings,
+  fetchAvailableModels,
+  PROVIDER_MODEL_CATALOG,
   extractJsonBlock,
   sanitizeTailoredJson,
   buildDeterministicPrep,
@@ -292,4 +297,69 @@ test("custom provider order, fast/strong model tiers, and HTTP 429 fallback work
   assert.equal(called.length, 2);
   assert.match(res.attempts[0].status, /429/);
   assert.equal(res.attempts[1].status, "ok");
+});
+
+test("defaults avoid retired models, deprecation warnings fire, cooldown skips 404, and live model discovery parses all providers", async () => {
+  // Active defaults must not use retired / soon-to-shutdown IDs
+  assert.equal(PROVIDER_MODEL_CATALOG.openai.fast, "gpt-6-luna");
+  assert.equal(PROVIDER_MODEL_CATALOG.openai.strong, "gpt-6.2-sol");
+  assert.equal(PROVIDER_MODEL_CATALOG.anthropic.fast, "claude-haiku-5-5");
+  assert.equal(PROVIDER_MODEL_CATALOG.anthropic.strong, "claude-sonnet-5-5");
+  assert.equal(getModelDeprecationInfo("openai", "gpt-4o-mini").replacement, "gpt-6-luna");
+  assert.equal(getModelDeprecationInfo("anthropic", "claude-3-5-haiku-latest").replacement, "claude-haiku-5-5");
+  assert.equal(getModelDeprecationInfo("openai", "gpt-6-luna"), null);
+
+  const warns = getConfiguredModelWarnings(
+    { OPENAI_API_KEY: "test", OPENAI_MODEL_FAST: "gpt-4o-mini", ANTHROPIC_API_KEY: "test" },
+    { order: ["openai", "anthropic"], models: { anthropic: { strong: "claude-sonnet-4-20250514" } } },
+  );
+  assert.ok(warns.some((w) => w.provider === "openai" && w.model === "gpt-4o-mini" && w.replacement === "gpt-6-luna"));
+  assert.ok(warns.some((w) => w.provider === "anthropic" && w.model === "claude-sonnet-4-20250514" && w.replacement === "claude-sonnet-5-5"));
+
+  // 404 cooldown prevents hammering a dead model on the next call
+  clearAiCooldowns();
+  let openaiCalls = 0;
+  const env = { AI_PROVIDER_ORDER: "openai,gemini", OPENAI_API_KEY: "k", GEMINI_API_KEY: "g", OPENAI_MODEL_FAST: "gpt-4o-mini" };
+  const fakeFetch = async (url) => {
+    if (String(url).includes("openai.com")) { openaiCalls += 1; return { ok: false, status: 404, headers: new Headers(), json: async () => ({}) }; }
+    return { ok: true, status: 200, headers: new Headers(), json: async () => ({ candidates: [{ content: { parts: [{ text: "ok-from-gemini" }] } }] }) };
+  };
+  const a1 = [];
+  const r1 = await callAiText("hi", { task: "coverLetter", env, prefs: {}, fetchImpl: fakeFetch, attemptsOut: a1 });
+  assert.equal(r1.text, "ok-from-gemini");
+  assert.match(a1[0].status, /404.*gpt-6-luna/i);
+  assert.equal(openaiCalls, 1);
+
+  const a2 = [];
+  const r2 = await callAiText("hi", { task: "coverLetter", env, prefs: {}, fetchImpl: fakeFetch, attemptsOut: a2 });
+  assert.equal(r2.text, "ok-from-gemini");
+  assert.equal(openaiCalls, 1);
+  assert.match(a2[0].status, /cooldown/i);
+  clearAiCooldowns();
+
+  // Live model discovery across all 6 provider response shapes
+  const liveFetch = async (url) => {
+    const u = String(url);
+    if (u.includes("/api/tags")) return { ok: true, status: 200, json: async () => ({ models: [{ name: "llama3.2" }, { name: "qwen2.5-coder:7b" }] }) };
+    if (u.includes("openai.com/v1/models")) return { ok: true, status: 200, json: async () => ({ data: [{ id: "gpt-6-luna" }, { id: "whisper-1" }, { id: "gpt-6.2-sol" }] }) };
+    if (u.includes("anthropic.com/v1/models")) return { ok: true, status: 200, json: async () => ({ data: [{ id: "claude-haiku-5-5" }, { id: "claude-sonnet-5-5" }] }) };
+    if (u.includes("openrouter.ai/api/v1/models")) return { ok: true, status: 200, json: async () => ({ data: [{ id: "openai/gpt-6-luna" }, { id: "meta-llama/llama-3.3-70b-instruct:free" }] }) };
+    if (u.includes("groq.com/openai/v1/models")) return { ok: true, status: 200, json: async () => ({ data: [{ id: "openai/gpt-oss-20b" }, { id: "whisper-large-v3" }] }) };
+    if (u.includes("generativelanguage.googleapis.com")) return { ok: true, status: 200, json: async () => ({ models: [{ name: "models/gemini-3.5-flash-lite", supportedGenerationMethods: ["generateContent"] }, { name: "models/embedding-001", supportedGenerationMethods: ["embedContent"] }] }) };
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  const live = await fetchAvailableModels({
+    OLLAMA_URL: "http://127.0.0.1:11434",
+    OPENAI_API_KEY: "k",
+    ANTHROPIC_API_KEY: "k",
+    OPENROUTER_API_KEY: "k",
+    GROQ_API_KEY: "k",
+    GEMINI_API_KEY: "k",
+  }, { fetchImpl: liveFetch });
+  assert.equal(live.providers.ollama.count, 2);
+  assert.deepEqual(live.providers.openai.models, ["gpt-6-luna", "gpt-6.2-sol"]);
+  assert.deepEqual(live.providers.anthropic.models, ["claude-haiku-5-5", "claude-sonnet-5-5"]);
+  assert.equal(live.providers.openrouter.models[0], "meta-llama/llama-3.3-70b-instruct:free");
+  assert.deepEqual(live.providers.groq.models, ["openai/gpt-oss-20b"]);
+  assert.deepEqual(live.providers.gemini.models, ["gemini-3.5-flash-lite"]);
 });
